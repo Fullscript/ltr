@@ -1,0 +1,209 @@
+-- Cascade examination and per-(qid, doc) aggregation, out-of-core. Rendered from the
+-- config and executed statement by statement by SqliteAggregator. How to configure
+-- and debug the engine is in docs/aggregation-engines.md.
+
+-- STATEMENT: index_staged_queries
+CREATE INDEX idx_staged_queries_qid_doc ON staged_queries(query_id, doc_id);
+
+-- STATEMENT: index_staged_events
+CREATE INDEX idx_staged_events_qid_doc ON staged_events(query_id, doc_id, action_name);
+
+-- STATEMENT: analyze_staged
+ANALYZE;
+
+-- STATEMENT: agg_actions
+CREATE TABLE agg_actions AS
+SELECT
+  e.query_id AS query_id,
+  e.doc_id AS doc_id
+<% action_columns.each do |(action, column)| -%>
+  , max(CASE WHEN e.action_name = <%= quote.call(action) %> THEN 1 ELSE 0 END) AS <%= column %>
+<% end -%>
+FROM staged_events e
+WHERE e.action_name IN (<%= action_literals %>)
+  AND EXISTS (
+    SELECT 1 FROM staged_queries q WHERE q.query_id = e.query_id AND q.doc_id = e.doc_id
+  )
+GROUP BY e.query_id, e.doc_id;
+
+-- STATEMENT: index_agg_actions
+CREATE UNIQUE INDEX idx_agg_actions ON agg_actions(query_id, doc_id);
+
+-- STATEMENT: agg_cutoff
+-- The cutoff is the lowest-ranked document with an action. Documents ranked below it were not examined.
+CREATE TABLE agg_cutoff AS
+SELECT q.query_id AS query_id, max(q.original_position) AS cutoff_position
+FROM staged_queries q
+JOIN agg_actions a ON a.query_id = q.query_id AND a.doc_id = q.doc_id
+GROUP BY q.query_id;
+
+-- STATEMENT: index_agg_cutoff
+CREATE UNIQUE INDEX idx_agg_cutoff ON agg_cutoff(query_id);
+
+-- STATEMENT: agg_examined
+CREATE TABLE agg_examined AS
+SELECT
+  q.rowid AS source_position,
+  q.user_query AS user_query,
+<% qid_field_columns.each do |column| -%>
+  q.<%= column %> AS <%= column %>,
+<% end -%>
+  q.doc_id AS doc_id,
+  q.timestamp AS timestamp,
+  q.original_position AS original_position,
+  q.scores_json AS scores_json,
+<% if cascade_cutoff -%>
+  1 AS impression_count
+<% else -%>
+  CASE WHEN q.original_position <= c.cutoff_position THEN 1 ELSE 0 END AS impression_count
+<% end -%>
+<% action_columns.each do |(_action, column)| -%>
+  , coalesce(a.<%= column %>, 0) AS <%= column %>
+<% end -%>
+FROM staged_queries q
+JOIN agg_cutoff c ON c.query_id = q.query_id
+LEFT JOIN agg_actions a ON a.query_id = q.query_id AND a.doc_id = q.doc_id
+<% if cascade_cutoff -%>
+WHERE q.original_position <= c.cutoff_position;
+<% else -%>
+;
+<% end -%>
+
+-- STATEMENT: index_agg_examined
+CREATE INDEX idx_agg_examined ON agg_examined(<%= qid_key_list %>, doc_id);
+
+-- STATEMENT: collect_shadowed_scores
+-- Keeps the reserved feature names that any examined session logged, because agg_latest keeps one session's scores only.
+CREATE TABLE agg_shadowed_scores AS
+SELECT DISTINCT j.key AS name
+FROM agg_examined e,
+  json_each(CASE WHEN json_valid(e.scores_json) AND json_type(e.scores_json) = 'object' THEN e.scores_json ELSE '{}' END) j
+WHERE j.key IN (<%= reserved_feature_literals %>);
+
+-- STATEMENT: drop_staged_queries
+DROP TABLE staged_queries;
+
+-- STATEMENT: drop_staged_events
+DROP TABLE staged_events;
+
+-- STATEMENT: drop_staged_query_ids
+DROP TABLE staged_query_ids;
+
+-- STATEMENT: drop_agg_actions
+DROP TABLE agg_actions;
+
+-- STATEMENT: agg_qids
+CREATE TABLE agg_qids AS
+SELECT
+<% qid_key_columns.each do |column| -%>
+  <%= column %>,
+<% end -%>
+  row_number() OVER (ORDER BY first_source_position) AS qid
+FROM (
+  SELECT
+<% qid_key_columns.each do |column| -%>
+    <%= column %>,
+<% end -%>
+    min(CASE WHEN impression_count > 0 THEN source_position END) AS first_source_position
+  FROM agg_examined
+  GROUP BY <%= qid_key_list %>
+);
+
+-- STATEMENT: index_agg_qids
+CREATE UNIQUE INDEX idx_agg_qids ON agg_qids(<%= qid_key_list %>);
+
+-- STATEMENT: agg_latest
+-- Keeps one row per query and document: examined first, then newest timestamp, with a missing timestamp last.
+CREATE TABLE agg_latest AS
+SELECT
+<% qid_key_columns.each do |column| -%>
+  <%= column %>,
+<% end -%>
+  doc_id,
+  original_position,
+  scores_json
+FROM (
+  SELECT
+<% qid_key_columns.each do |column| -%>
+    <%= column %>,
+<% end -%>
+    doc_id,
+    original_position,
+    scores_json,
+    row_number() OVER (
+      PARTITION BY <%= qid_key_list %>, doc_id
+      ORDER BY impression_count DESC, (timestamp IS NULL) ASC, timestamp DESC, source_position ASC
+    ) AS rn
+  FROM agg_examined
+)
+WHERE rn = 1;
+
+-- STATEMENT: index_agg_latest
+CREATE UNIQUE INDEX idx_agg_latest ON agg_latest(<%= qid_key_list %>, doc_id);
+
+-- STATEMENT: agg_summed
+CREATE TABLE agg_summed AS
+SELECT
+<% qid_key_columns.each do |column| -%>
+  <%= column %>,
+<% end -%>
+  doc_id,
+  min(source_position) AS first_source_position,
+  CAST(sum(impression_count) AS INTEGER) AS impression_count
+<% action_columns.each do |(_action, column)| -%>
+  , CAST(sum(<%= column %>) AS INTEGER) AS <%= column %>
+<% end -%>
+FROM agg_examined
+GROUP BY <%= qid_key_list %>, doc_id;
+
+<% if negative_downsample_ratio -%>
+-- STATEMENT: downsample_negatives
+-- rn is 1-based, so rn - 1 is the count of negatives already kept.
+DELETE FROM agg_summed
+WHERE rowid IN (
+  SELECT ranked.rowid
+  FROM (
+    SELECT
+      rowid,
+      doc_id,
+<% qid_key_columns.each do |column| -%>
+      <%= column %>,
+<% end -%>
+      row_number() OVER (PARTITION BY <%= qid_key_list %> ORDER BY ltr_negative_rank(<%= qid_key_list %>, doc_id), doc_id) AS rn
+    FROM agg_summed
+    WHERE impression_count = 0
+  ) ranked
+  LEFT JOIN (
+    SELECT <%= qid_key_list %>, count(*) AS positives
+    FROM agg_summed
+    WHERE impression_count > 0
+    GROUP BY <%= qid_key_list %>
+  ) p ON <%= join_condition.call("p", "ranked", false) %>
+  WHERE ranked.rn - 1 >= coalesce(p.positives, 0) * <%= negative_downsample_ratio %>
+);
+
+<% end -%>
+-- STATEMENT: drop_agg_examined
+DROP TABLE agg_examined;
+
+-- STATEMENT: analyze_aggregate
+ANALYZE;
+
+-- STATEMENT: aggregate_select
+SELECT
+  qids.qid AS qid,
+  s.user_query AS user_query,
+<% qid_field_columns.each do |column| -%>
+  s.<%= column %> AS <%= column %>,
+<% end -%>
+  s.doc_id AS doc_id,
+  l.original_position AS original_position,
+  l.scores_json AS scores_json,
+  s.impression_count AS impression_count
+<% action_columns.each do |(_action, column)| -%>
+  , s.<%= column %> AS <%= column %>
+<% end -%>
+FROM agg_summed s
+JOIN agg_latest l ON <%= join_condition.call("l", "s", true) %>
+JOIN agg_qids qids ON <%= join_condition.call("qids", "s", false) %>
+ORDER BY s.first_source_position;

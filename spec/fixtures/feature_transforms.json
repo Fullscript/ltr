@@ -1,0 +1,21 @@
+{
+  "steps": [
+    { "feature": "bm25_title", "transform": "log1p" },
+    { "feature": "click_count", "transform": "sqrt" },
+    { "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 },
+    { "feature": "purchase_count", "transform": "log1p" },
+    { "feature": "purchase_count", "transform": "z_score", "mean": 1.0, "std": 0.5 },
+    { "feature": "flat_count", "transform": "z_score", "mean": 3.0, "std": 0.0 }
+  ],
+  "cases": [
+    { "name": "log1p", "feature": "bm25_title", "value": 99, "expected": 4.605170185988092 },
+    { "name": "log1p leaves a negative value", "feature": "bm25_title", "value": -5, "expected": -5 },
+    { "name": "sqrt", "feature": "click_count", "value": 16, "expected": 4.0 },
+    { "name": "sqrt leaves a negative value", "feature": "click_count", "value": -4, "expected": -4 },
+    { "name": "z_score", "feature": "view_count", "value": 18, "expected": 2.0 },
+    { "name": "z_score of a negative value", "feature": "view_count", "value": 2, "expected": -2.0 },
+    { "name": "log1p then z_score", "feature": "purchase_count", "value": 3, "expected": 0.7725887222397811 },
+    { "name": "z_score with a zero std", "feature": "flat_count", "value": 7, "expected": 0.0 },
+    { "name": "feature with no step", "feature": "other_count", "value": 7, "expected": 7 }
+  ]
+}

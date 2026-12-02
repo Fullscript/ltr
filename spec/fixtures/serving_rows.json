@@ -1,0 +1,319 @@
+{
+  "float32_max": 3.4028234663852886e38,
+  "steps": [
+    { "feature": "brand_acme", "transform": "z_score", "mean": 0.5, "std": 0.5 }
+  ],
+  "cases": [
+    {
+      "name": "an omitted flag scores as the transformed zero",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[-1.0, 3.0]]
+    },
+    {
+      "name": "a null flag scores as the transformed zero",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": null }, { "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[-1.0, 3.0]]
+    },
+    {
+      "name": "a requested 0 is transformed once",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": 0 }] }],
+      "expected_rows": [[-1.0, null]]
+    },
+    {
+      "name": "a requested 1 is transformed once",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": 1 }] }],
+      "expected_rows": [[1.0, null]]
+    },
+    {
+      "name": "another missing feature stays missing beside an omitted flag",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[-1.0, null]]
+    },
+    {
+      "name": "an omitted flag stays missing when the model has no one-hot columns attribute",
+      "one_hot_columns": null,
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[null, 3.0]]
+    },
+    {
+      "name": "an omitted flag scores as 0.0 when the model has no transform step",
+      "steps": [],
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[0.0, 3.0]]
+    },
+    {
+      "name": "a null flag scores as 0.0 when the model has no transform step",
+      "steps": [],
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": null }, { "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[0.0, 3.0]]
+    },
+    {
+      "name": "an omitted flag goes through a z_score step with another mean and std",
+      "steps": [{ "feature": "brand_acme", "transform": "z_score", "mean": 0.25, "std": 0.5 }],
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[-0.5, 3.0]]
+    },
+    {
+      "name": "an omitted flag goes through every step saved for it, in order",
+      "steps": [
+        { "feature": "brand_acme", "transform": "z_score", "mean": -1.0, "std": 1.0 },
+        { "feature": "brand_acme", "transform": "log1p" }
+      ],
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[0.6931471805599453, 3.0]]
+    },
+    {
+      "name": "a sent flag keeps its value and an omitted sibling flag scores as its own transformed zero",
+      "steps": [
+        { "feature": "brand_acme", "transform": "z_score", "mean": 0.5, "std": 0.5 },
+        { "feature": "brand_other", "transform": "z_score", "mean": 0.25, "std": 0.5 }
+      ],
+      "one_hot_columns": ["brand_acme", "brand_other"],
+      "features": ["brand_acme", "brand_other", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": 1 }, { "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[1.0, -0.5, 3.0]]
+    },
+    {
+      "name": "two omitted flags each score as their own transformed zero",
+      "steps": [
+        { "feature": "brand_acme", "transform": "z_score", "mean": 0.5, "std": 0.5 },
+        { "feature": "brand_other", "transform": "z_score", "mean": 0.25, "std": 0.5 }
+      ],
+      "one_hot_columns": ["brand_acme", "brand_other"],
+      "features": ["brand_acme", "brand_other", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }] }],
+      "expected_rows": [[-1.0, -0.5, 3.0]]
+    },
+    {
+      "name": "a missing feature that is not one-hot stays missing even when it has a transform step",
+      "steps": [
+        { "feature": "brand_acme", "transform": "z_score", "mean": 0.5, "std": 0.5 },
+        { "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }
+      ],
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme", "view_count"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[-1.0, null]]
+    },
+    {
+      "name": "a number with no step stays as it is",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 7 }] }],
+      "expected_rows": [[7.0]]
+    },
+    {
+      "name": "a number with a step is transformed once",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 18 }] }],
+      "expected_rows": [[2.0]]
+    },
+    {
+      "name": "a null request value and an absent field stay missing when the feature is not in the store and not one-hot",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }],
+      "one_hot_columns": null,
+      "features": ["view_count", "purchase_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": null }] }],
+      "expected_rows": [[null, null]]
+    },
+    {
+      "name": "a store hit is used as it is when the request omits the feature, even with a step on it",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "a": 2.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[2.0]]
+    },
+    {
+      "name": "a store miss stays missing",
+      "steps": [],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "zzz": 2.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[null]]
+    },
+    {
+      "name": "a model with no store leaves the feature missing",
+      "steps": [],
+      "one_hot_columns": null,
+      "feature_store": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[null]]
+    },
+    {
+      "name": "a request value for a store feature is transformed and the store is ignored",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "a": 99.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 18 }] }],
+      "expected_rows": [[2.0]]
+    },
+    {
+      "name": "a null request value for a store feature falls through to the store",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 10.0, "std": 4.0 }],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "a": 2.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": null }] }],
+      "expected_rows": [[2.0]]
+    },
+    {
+      "name": "an integer id finds its store entry under the string key",
+      "steps": [],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "7": 5.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": 7, "fields": [] }],
+      "expected_rows": [[5.0]]
+    },
+    {
+      "name": "a one-hot store hit is used as it is",
+      "one_hot_columns": ["brand_acme"],
+      "feature_store": { "brand_acme": { "a": 0 } },
+      "features": ["brand_acme"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[0.0]]
+    },
+    {
+      "name": "a one-hot store miss scores as the transformed zero",
+      "one_hot_columns": ["brand_acme"],
+      "feature_store": { "brand_acme": { "zzz": 1 } },
+      "features": ["brand_acme"],
+      "items": [{ "id": "a", "fields": [] }],
+      "expected_rows": [[-1.0]]
+    },
+    {
+      "name": "a requested one-hot 0 is transformed and the store is ignored",
+      "one_hot_columns": ["brand_acme"],
+      "feature_store": { "brand_acme": { "a": 1 } },
+      "features": ["brand_acme"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": 0 }] }],
+      "expected_rows": [[-1.0]]
+    },
+    {
+      "name": "several items each take their own store hit or miss",
+      "steps": [],
+      "one_hot_columns": null,
+      "feature_store": { "view_count": { "a": 2.0 } },
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [] }, { "id": "b", "fields": [] }],
+      "expected_rows": [[2.0], [null]]
+    },
+    {
+      "name": "the booster feature names win over the saved feature list",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["brand_acme", "view_count"],
+      "booster_feature_names": ["view_count", "brand_acme"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 3 }, { "name": "brand_acme", "value": 1 }] }],
+      "expected_rows": [[3.0, 1.0]]
+    },
+    {
+      "name": "a host with store features, no steps and a request that leaves the store features out gets the store values as they are",
+      "steps": [],
+      "one_hot_columns": null,
+      "feature_store": { "popularity_normalized": { "a": 0.4 }, "view_count": { "a": 12.0 } },
+      "features": ["relevancy", "popularity_normalized", "view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "relevancy", "value": 3.5 }] }],
+      "expected_rows": [[3.5, 0.4, 12.0]]
+    },
+    {
+      "name": "a numeric string is converted to a float and transformed",
+      "steps": [{ "feature": "view_count", "transform": "z_score", "mean": 2.0, "std": 2.0 }],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": "4" }] }],
+      "expected_rows": [[1.0]]
+    },
+    {
+      "name": "a non-numeric string raises",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": "abc" }] }],
+      "error": "abc"
+    },
+    {
+      "name": "non-numeric text in a field the model does not read is ignored",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 1 }, { "name": "note", "value": "abc" }] }],
+      "expected_rows": [[1.0]]
+    },
+    {
+      "name": "a true value raises",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": true }] }],
+      "error": "Field view_count of item a is a boolean. Send a number."
+    },
+    {
+      "name": "a false value raises",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": false }] }],
+      "error": "Field view_count of item a is a boolean. Send a number."
+    },
+    {
+      "name": "a boolean in a field the model does not read raises",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 1 }, { "name": "in_stock", "value": true }] }],
+      "error": "Field in_stock of item a is a boolean. Send a number."
+    },
+    {
+      "name": "an empty request returns no items and builds no matrix",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "items": [],
+      "expected_rows": [],
+      "expected_order": []
+    },
+    {
+      "name": "equal scores keep the request order",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["view_count"],
+      "scores": [0.5, 0.9, 0.5, 0.5],
+      "items": [
+        { "id": "a", "fields": [{ "name": "view_count", "value": 1 }] },
+        { "id": "b", "fields": [{ "name": "view_count", "value": 1 }] },
+        { "id": "c", "fields": [{ "name": "view_count", "value": 1 }] },
+        { "id": "d", "fields": [{ "name": "view_count", "value": 1 }] }
+      ],
+      "expected_rows": [[1.0], [1.0], [1.0], [1.0]],
+      "expected_order": ["b", "a", "c", "d"]
+    }
+  ]
+}

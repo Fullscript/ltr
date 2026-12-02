@@ -1,0 +1,182 @@
+seed: 1967
+model:
+  type: xgboost
+  name: ltr-model
+  hyperparameters:
+    eval_metric: ndcg@12
+    lambdarank_unbiased: true
+    ndcg_exp_gain: false
+    objective: rank:ndcg
+    n_estimators: 500
+    learning_rate: 0.1
+    max_depth: 6
+    lambdarank_num_pair_per_sample: 12
+    early_stopping_rounds: 20
+    verbose_eval: 10
+    min_child_weight: 1
+    subsample: 0.5
+    colsample_bytree: 0.6
+
+training:
+  nthread: <%= Integer(ENV.fetch("LTR_NTHREAD", 4)) %>
+  early_stopping_split: test
+  modelling_dataset_path: "tmp/ltr/data/ltr_dataset.csv"
+  s3_region: "us-east-1"
+
+search_time_features:
+  - relevancy
+  - bm25_name
+  - bm25_description
+
+feature_engineering:
+  - rank
+  - relative_score
+
+feature_store:
+  include_in_deployment: true
+  features:
+    - purchase_count
+    - add_to_cart_count
+    - view_count
+
+evaluation:
+  split: test
+  min_relevance_percentile: 60
+  metrics:
+    - map@10
+    - mrr@10
+    - ndcg
+    - ndcg@5
+    - ndcg@12
+    - precision
+    - precision@5
+    - recall@5
+
+optimization:
+  split: val
+  complexity_penalty: 0.0001
+  feature_selection:
+    strategy: greedy_backward
+  metric_to_optimize: ndcg@12
+  min_features: 4
+  search_time_features:
+    - relevancy
+    - bm25_name
+    - bm25_description
+    - bm25_name_simple
+    - bm25_brand
+    - bm25_dosage_format
+    - bm25_ingredients
+    - bm25_condition
+  feature_store_features:
+    - cart_conversion
+    - price
+    - purchase_conversion
+    - view_count
+    - add_to_cart_count
+    - purchase_count
+
+  n_init: 5
+  iterations: 50
+  bayesian_optimizer:
+    candidates_per_iteration: 1000
+    noise_variance: 0.1
+    kernel_lengthscale: 0.3
+    kernel_variance: 1.0
+    ei_xi: 0.5
+  hyperparameter_search_space:
+    colsample_bytree:
+      min: 0.5
+      max: 0.9
+    learning_rate:
+      min: 0.1
+      max: 0.3
+    max_depth:
+      min: 3
+      max: 10
+    min_child_weight:
+      min: 1
+      max: 10
+    subsample:
+      min: 0.3
+      max: 0.9
+
+ubi_data_loader:
+  n_events: 10000
+  max_days_ago: 30
+  batch_size: 10000
+  opensearch:
+    url: <%= ENV["OPENSEARCH_URL"] %>
+    username: <%= ENV["OPENSEARCH_USERNAME"] %>
+    password: <%= ENV["OPENSEARCH_PASSWORD"] %>
+  index:
+    queries: ubi_queries
+    events: ubi_events
+
+dataset_builder:
+  aggregation_engine: ruby
+  split_ratios:
+    train: 0.7
+    val: 0.15
+    test: 0.15
+  query_id_field: "query_id"
+  doc_id_field: "doc_id"
+  hit_ids_field: "query_response_hit_ids"
+  should_shuffle_data: true
+  label_quantiles: 10
+  min_documents_per_query: 3
+  conversion_features:
+    - name: cart_conversion
+      numerator: add_to_cart_count
+      denominator: view_count
+    - name: purchase_conversion
+      numerator: purchase_count
+      denominator: view_count
+  conversion_rate_targets:
+    - name: ctr
+      numerator: view_count
+      weight: 1
+      nu: 50
+    - name: atcr
+      numerator: add_to_cart_count
+      weight: 2
+      nu: 100
+    - name: cvr
+      numerator: purchase_count
+      weight: 3
+      nu: 150
+
+dataset_aggregation:
+  staging_root:
+  sqlite:
+    cache_size_mb: 256
+    page_size: 8192
+
+dataset_enricher:
+  # class: "Path::To::DatasetEnricher"  # Comment out to disable
+
+label_transformer:
+  class: "Ltr::DatasetAggregation::SqrtLabelTransformer"
+
+deploy:
+  enabled: false
+  local: false
+  local_path: "tmp/ltr/models/ltr_model.ubj"
+  sagemaker_bucket: <%= ENV["SAGEMAKER_BUCKET"].to_json %>
+  execution_role: <%= ENV["SAGEMAKER_EXECUTION_ROLE"].to_json %>
+  instance_type: "ml.m5.large"
+  instance_count: 1
+  image_uri: null
+  metric: ndcg
+  minimum_metric_value: 0.5
+
+inference:
+  sagemaker:
+    open_timeout: 0.5
+    read_timeout: 0.5
+
+ssm:
+  enabled: false
+  all_features_param_path: "/ltr/optimization/all_features"
+  feature_store_features_param_path: "/ltr/optimization/feature_store_features"
+  hyperparameters_param_path: "/ltr/optimization/hyperparameters"

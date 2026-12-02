@@ -1,0 +1,20 @@
+/.bundle/
+/vendor/bundle/
+/coverage/
+/pkg/
+/tmp/
+*.gem
+Gemfile.lock
+gemfiles/*.lock
+
+# Python test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# YARD
+/doc/
+/.yardoc/

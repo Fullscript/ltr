@@ -1,0 +1,12 @@
+--markup markdown
+--readme README.md
+--output-dir doc
+--template-path yard/templates
+--load yard/markdown_file_links.rb
+--asset yard/fonts:fonts
+lib/**/*.rb
+-
+CHANGELOG.md
+ARCHITECTURE.md
+LICENSE
+docs/**/*.md
