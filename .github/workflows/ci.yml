@@ -31,6 +31,8 @@ jobs:
       # The Rakefile requires rubocop and yard, which the minimal bundle leaves out.
       - if: matrix.gemfile == 'Gemfile'
         run: bundle exec rake
+      - if: matrix.gemfile == 'Gemfile'
+        run: bundle exec rake yard
       - if: matrix.gemfile != 'Gemfile'
         run: bundle exec rspec
 
