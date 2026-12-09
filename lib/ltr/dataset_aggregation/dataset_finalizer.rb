@@ -11,6 +11,9 @@ class Ltr::DatasetAggregation::DatasetFinalizer
     @debug_mode = debug_mode
   end
 
+  # Raises `Ltr::InvalidDatasetError` if `aggregated_data` has no rows.
+  # Warns about each rate target column whose cascade action has a count of 0 in every row.
+  # Puts the columns in one fixed order first, and raises `ArgumentError` if a column in that order is missing.
   # Creates the labels, then runs the filter, encoding, split and feature steps.
   # With `cascade_cutoff` off, rows with no impressions skip the labelling and get a label of 0.0.
   # With `debug_mode`, the behavioural features are skipped. Otherwise `impression_count` is dropped.
@@ -18,6 +21,9 @@ class Ltr::DatasetAggregation::DatasetFinalizer
   # It also leaves the val and test totals of the documents with no train rows in `context.fallback_feature_totals`, with the same steps applied.
   # Returns the finished dataset as a `Rover::DataFrame` with a `split` column.
   def call
+    raise_if_no_rows!
+    warn_absent_cascade_actions
+    order_columns(aggregated_data)
     examined_rows, negatives = split_negatives(aggregated_data)
     data = Ltr::DatasetAggregation::DatasetBuilder::LabelCreator.new(context).call(examined_rows)
     logger.info("Labels created for #{data.length} records")
@@ -44,6 +50,36 @@ class Ltr::DatasetAggregation::DatasetFinalizer
 
     def config
       context.config
+    end
+
+    def raise_if_no_rows!
+      return unless aggregated_data.empty?
+
+      raise Ltr::InvalidDatasetError,
+        "Aggregation produced no rows: no cascade-action event matched a ranked, scored document of a loaded query record. " \
+        "Check the conversion_rate_targets action names against the events index, dataset_builder.query_id_field and the date range."
+    end
+
+    # Both engines fill every count column with 0, so an action that never occurred has a column of zeros.
+    def warn_absent_cascade_actions
+      present_actions = context.cascade_actions.select do |action|
+        aggregated_data.pluck(:"#{action}_count").any? { |count| count.to_i.positive? }
+      end
+      Ltr::DatasetAggregation::CascadeActions.absent_column_warnings(context.conversion_rate_targets, present_actions)
+        .each { |message| logger.warn(message) }
+    end
+
+    # The order is the query and document columns, the count columns, the scores sorted by name, then `bm25_fields_matched`.
+    def order_columns(data)
+      columns = data.keys
+      doc_id = context.doc_id_field.to_sym
+      impressions = Ltr::DatasetAggregation::DatasetBuilder::LabelCreator::DEFAULT_DENOMINATOR
+      counts = context.count_columns
+      counts -= [impressions] unless debug_mode || columns.include?(impressions)
+      leading_columns = [:qid, :user_query, doc_id, :query_length_tokens, :original_position, *counts]
+      bm25_fields_matched = Ltr::DatasetAggregation::DerivedFeatures::BM25_FIELDS_MATCHED.to_sym
+      scores = columns.difference(leading_columns, [bm25_fields_matched]).sort
+      data.reorder_columns([*leading_columns, *scores, bm25_fields_matched])
     end
 
     # With the cascade cutoff on, the rows are already examined. Without it, zero-impression rows are set aside as negatives.

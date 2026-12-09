@@ -479,10 +479,10 @@ RSpec.describe Ltr::DatasetAggregation::DatasetPipeline do
     end
     let(:rows) do
       [
-        { qid: 0, user_query: "shoes", product_id: "a", original_position: 1, impression_count: 10, view_count: 2 },
-        { qid: 0, user_query: "shoes", product_id: "b", original_position: 2, impression_count: 10, view_count: 0 },
-        { qid: 1, user_query: "hats", product_id: "a", original_position: 1, impression_count: 10, view_count: 5 },
-        { qid: 1, user_query: "hats", product_id: "c", original_position: 2, impression_count: 10, view_count: 3 },
+        { qid: 0, user_query: "shoes", product_id: "a", query_length_tokens: 1, original_position: 1, impression_count: 10, view_count: 2, bm25_fields_matched: 0 },
+        { qid: 0, user_query: "shoes", product_id: "b", query_length_tokens: 1, original_position: 2, impression_count: 10, view_count: 0, bm25_fields_matched: 0 },
+        { qid: 1, user_query: "hats", product_id: "a", query_length_tokens: 1, original_position: 1, impression_count: 10, view_count: 5, bm25_fields_matched: 0 },
+        { qid: 1, user_query: "hats", product_id: "c", query_length_tokens: 1, original_position: 2, impression_count: 10, view_count: 3, bm25_fields_matched: 0 },
       ]
     end
     let(:staging) { instance_double(Ltr::DatasetAggregation::SqliteStaging, cleanup!: nil, log_failure_diagnostics: nil) }

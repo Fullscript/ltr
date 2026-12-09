@@ -1,11 +1,47 @@
 # Dataset enrichers
 
-An enricher joins host-app features into the dataset after it is built. The pipeline picks the class by name from config. You do not change the gem.
+This page explains how a host app adds its own document features to a dataset for model training.
 
-Subclass `Ltr::DatasetAggregation::DatasetEnricher` and implement `fetch_features`. It receives the unique doc ids of the dataset, as they are in the dataset. It returns a `Rover::DataFrame` with a column named `dataset_builder.doc_id_field` and one column per feature:
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Feature | A named number that describes one candidate, such as `bm25_name` or `purchase_count`. For each candidate, the model reads one value for each feature it uses. |
+| Feature-store feature | A value that describes the document for every query, such as `purchase_count`. `feature_store.features` lists them. Inference takes the value from the request fields, or from the feature store when the request has none. |
+| Host app | The app that runs the search in OpenSearch, logs it to UBI and calls the gem to rerank the results. |
+| One-hot column | A `<column>_<value>` column that `ltr:aggregate` makes from a text column, such as `query_type_brand`. It holds 1 for that value and 0 for any other. |
+
+The full list is in the [glossary](glossary.md).
+
+## Example dataset
+
+This example uses made-up supplement products and queries. The enricher returns these features for each product:
+
+| `doc_id` | `review_count` | `average_rating` | `form` |
+|---|---|---|---|
+| prodA | 42 | 4.7 | capsule |
+| prodB | 30 | 4.3 | softgel |
+| prodC | 18 | 4.1 | capsule |
+
+The gem joins the features to the modelling dataset on `doc_id` and turns `form` into one-hot columns. The table shows selected columns from the joined dataset. The `label` values are rounded to 3 decimal places.
+
+| `qid` | `user_query` | `doc_id` | `bm25_name` | `label` | `split` | `review_count` | `average_rating` | `form_capsule` | `form_softgel` |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | magnesium | prodA | 0.9 | 1.810 | train | 42.0 | 4.7 | 1 | 0 |
+| 1 | magnesium | prodB | 0.6 | 1.681 | train | 30.0 | 4.3 | 0 | 1 |
+| 1 | magnesium | prodC | 0.3 | 1.641 | train | 18.0 | 4.1 | 1 | 0 |
+| 2 | vitamin c | prodA | 0.8 | 1.810 | test | 42.0 | 4.7 | 1 | 0 |
+| 2 | vitamin c | prodB | 0.5 | 1.681 | test | 30.0 | 4.3 | 0 | 1 |
+| 2 | vitamin c | prodC | 0.2 | 1.641 | test | 18.0 | 4.1 | 1 | 0 |
+
+## Write an enricher
+
+Subclass `Ltr::DatasetAggregation::DatasetEnricher` in the host app and implement `fetch_features`. The method receives the dataset's unique document ids as strings. Return a `Rover::DataFrame` with one column for the ids and one column for each feature. Set `dataset_builder.doc_id_field` to the id column name, which defaults to `doc_id`.
+
+The example below calls a host-app method named `load_features_for`. Replace that method with your own lookup.
 
 ```ruby
-module Search
+module MyApp
   module Ltr
     class DatasetEnricher < ::Ltr::DatasetAggregation::DatasetEnricher
       def fetch_features(unique_doc_ids)
@@ -16,47 +52,47 @@ module Search
 end
 ```
 
-Then name the class in config. The pipeline resolves it at run time:
+Set `dataset_enricher.class` to the class name. It has no default, so leave it blank to run without an enricher.
 
 ```yaml
 dataset_enricher:
   class: "MyApp::Ltr::DatasetEnricher"
 ```
 
-## Rules the pipeline applies
+A subclass that overrides `initialize` must accept `config:`.
 
-- The id column is `dataset_builder.doc_id_field`. The dataset must have it, or the enricher raises `ArgumentError`. Your frame must have a column with the same name.
-- Doc ids are strings. Your frame may hold `Integer` or `String` ids, and the enricher turns both into strings before the join, so `12` joins as `"12"`. A `nil` id is skipped. Any other id type raises `ArgumentError` that names the column and the type, and says to cast the ids to `Integer` or `String`. A `Float` raises too, because Rover turns an integer column with a `nil` into `Float`, and `12` would become `"12.0"`.
-- A doc id that appears in more than one row of your frame keeps its first row. The enricher logs a warning with the duplicate count and a few example ids. Without this the join would repeat dataset rows.
-- A row with no doc id (`nil` or `NaN`) is left out of the ids your subclass gets. The row stays in the dataset with `NaN` in the new columns, and its id stays empty.
-- Every column in your frame must be new to the dataset, apart from the join column (`dataset_builder.doc_id_field`). If one is not, the enricher raises `ArgumentError` naming the columns, before it changes the dataset.
-- A column of numbers becomes floats. A missing value (`nil`) is always `NaN`, in float and object columns alike. `NaN` means the value is missing. It is not a zero.
-- A blank string and the text `NaN` count as missing. In a column of numbers they become `NaN`, so `[1.5, "NaN"]` and `[1.5, ""]` give `[1.5, NaN]` with no warning.
-- A column is text when at least one value that is not `nil`, a `Float` `NaN`, blank or the text `NaN` is a `String`. A text column is one-hot encoded. See [Text columns](#text-columns). A column of only blank and `NaN` strings becomes blank strings. It has no flags, and the pipeline drops it.
-- A column that mixes strings with numbers, such as `["acme", 1.5]`, is text. Each value that is not missing goes through `to_s`, so the flags are `<column>_acme` and `<column>_1.5`. An `Integer` `2` gives `"2"` and a `Float` `1.0` gives `"1.0"`.
-- The subclass gets only the doc ids. The pipeline passes its own config to the enricher, as `Ltr::DatasetAggregation::DatasetEnricher.call(dataset, config:)`. The enricher reads `doc_id_field` from that config. A subclass that overrides `initialize` must accept `config:`.
-- Doc ids are strings from both aggregation engines. Your subclass gets them as strings, so a lookup keyed by `Integer` ids needs a cast inside `fetch_features`. The frame you return does not need one.
-- When your frame has no rows, the enricher returns the dataset unchanged and logs at `info`. An empty frame can be intended, so it does not warn or raise. The same happens when the dataset has no doc ids at all.
-- When your frame has rows and none of their ids is in the dataset, the enricher raises `Ltr::InvalidDatasetError`. This usually means the host has no rows for the dataset ids.
-- When some ids match, the enricher logs how many of the dataset ids matched.
-- The join is a left join on `dataset_builder.doc_id_field`. Rows with no match get `NaN` in the new float columns, and 0 in every flag of a text column.
+## Join the features
 
-## Text columns
+`ltr:aggregate` joins the returned features to the dataset by `dataset_builder.doc_id_field`. The table shows what to return and how the join handles common cases.
 
-The pipeline one-hot encodes each text column after the join. It replaces the column with one `<column>_<value>` column of 1 and 0 per distinct value. `brand` with the values `acme` and `zeta` becomes `brand_acme` and `brand_zeta`. A string column of numbers is encoded too, so `["1.5", "2"]` gives `size_1.5` and `size_2`.
+| Returned data | Result |
+|---|---|
+| Document ids as `Integer` or `String` | The gem converts them to strings for the join. A `nil` id is skipped. The gem raises `ArgumentError` for any other type. Cast those ids to `Integer` or `String`. |
+| More than one row for a document id | The gem keeps the first row and logs a warning. |
+| A feature column with the name of a dataset column | The gem raises `ArgumentError`. Give the feature a new name. |
+| A frame with no rows | The dataset is unchanged. |
+| A frame with rows but no ids that match the dataset | The gem raises `Ltr::InvalidDatasetError`. Check the ids and the host data. |
+| No feature row for a dataset document | The document's rows stay in the dataset. Numeric features are missing and one-hot columns are `0`. |
 
-- A row with no match, a row with no doc id, and a `nil`, blank or `NaN` value get 0 in every flag. There is no `<column>_NaN` flag.
-- Only the columns your enricher added are encoded. The dataset columns, such as `split`, stay as they are.
-- The flag names are saved with the one-hot column names in the `.serving.json` file. Serving gives a flag that the request and the feature store leave out the value 0.
-- A value that training never saw has no flag. All the known flags are 0 for it.
-- The pipeline raises `ArgumentError` when a flag has the name of a column in the dataset, or when two columns give the same flag name.
-- The pipeline logs at `info` how many flags each text column becomes. It logs a warning when a column has 10 or more distinct values, and raises `ArgumentError` when it has 100 or more. A blank or `NaN` value is not counted. The error names the column and the count. Drop the column or bucket its values into fewer categories. Both numbers are `WARN_DISTINCT_VALUES` and `MAX_DISTINCT_VALUES` on `Ltr::Features::EnrichedColumnEncoder`.
-- `ltr:train` and `ltr:optimize` raise `ArgumentError` naming a feature whose name has `[`, `]` or `<`, because XGBoost rejects it. A text value with one of these characters gives such a flag. Aggregate does not check.
-- `feature_transformations` do not apply to these flags.
-- The flag names depend on the data. List the flags, such as `brand_acme`, in `feature_store.features`, not the source column `brand`. Listing `brand` fails at deploy, because the CSV has no `brand` column. If a value disappears from the data, its flag disappears on the next `ltr:aggregate`, and a deploy that lists it fails.
+Numeric feature values become floats. A `nil`, blank string or `NaN` value is missing. The gem treats the string `"NaN"` as missing too. If any value in a column is a string, such as `"capsule"`, the gem treats the whole column as text. This is true even when other values in the column are numbers. A blank string or `"NaN"` does not count, because the gem treats those as missing. The gem turns every other value in that column into a string, so `5` becomes `"5"`.
+
+## Use text features
+
+`ltr:aggregate` replaces an enricher's text column with one one-hot column for each distinct value. For example, a made-up `brand` column with `acme` and `zeta` gives `brand_acme` and `brand_zeta`. A missing value gives `0` in every one-hot column. See [One-hot columns](features.md#one-hot-columns) for how inference uses them.
+
+The table shows the checks on text values after the join.
+
+| Text values | Result |
+|---|---|
+| 10 to 99 distinct values | The gem logs a warning. |
+| 100 or more distinct values | The gem raises `ArgumentError`. Drop the column or group its values into fewer categories. |
+| A one-hot column name that matches an existing column or another one-hot column | The gem raises `ArgumentError`. Change the feature names or values. |
+| A feature name containing `[`, `]` or `<` | Training and optimization raise `ArgumentError` when they use the feature. Change the feature name or text value. |
+
+`feature_transformations` does not apply to enricher columns. See [Feature transforms](features.md#feature-transforms).
 
 ## Train on the new columns
 
-Joining a column does not train on it. Add its name (for a text column, the `<column>_<value>` flag names) to [`search_time_features`](config.md#search_time_features) or [`feature_store.features`](config.md#feature_store). The model uses only the features that those lists name. After `ltr:optimize` has written `optimized_features`, the model uses that list instead. Re-run `ltr:optimize` to pick up the new column.
+Add the new feature names to `feature_store.features` or `search_time_features`. For a text feature, list the one-hot column names rather than the source column. The available names depend on the values in the dataset. See [Which features the model reads](features.md#which-features-the-model-reads) for the training feature list and the effect of `optimized_features` and `ssm.enabled`.
 
-See [Config](config.md#dataset_enricher) for the key. `DatasetEnricher#fetch_features` is part of the [public API](public-api.md).
+To include the features in optimization, add their names to `optimization.feature_store_features` or `optimization.search_time_features` and run `ltr:optimize`. See [Feature selection](optimization.md#feature-selection).

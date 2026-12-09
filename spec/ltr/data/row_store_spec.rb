@@ -92,6 +92,29 @@ RSpec.describe Ltr::Data::RowStore do
     end
   end
 
+  describe "#reorder_columns" do
+    let(:store) { described_class.from_rows([{ qid: 1, score: 0.1, doc: "a" }, { qid: 2, score: 0.2, doc: "b" }]) }
+
+    it "puts the columns in the given order and keeps their values" do
+      store.reorder_columns([:doc, :qid, :score])
+
+      expect(store.keys).to eq([:doc, :qid, :score])
+      expect(store.pluck(:doc)).to eq(["a", "b"])
+    end
+
+    it "raises when a column is missing" do
+      expect { store.reorder_columns([:doc, :qid]) }.to raise_error(ArgumentError, /score/)
+    end
+
+    it "raises when a key is unknown" do
+      expect { store.reorder_columns([:doc, :qid, :score, :extra]) }.to raise_error(ArgumentError, /extra/)
+    end
+
+    it "raises when a key is repeated" do
+      expect { store.reorder_columns([:doc, :qid, :score, :doc]) }.to raise_error(ArgumentError, /doc/)
+    end
+  end
+
   describe "#add_column" do
     it "fills existing rows with the default and leaves a present column alone" do
       store = described_class.from_rows([{ qid: 1 }, { qid: 2 }])

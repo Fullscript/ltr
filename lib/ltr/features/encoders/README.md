@@ -1,6 +1,6 @@
 # `lib/ltr/features/encoders`
 
-Categorical feature encoders within the `Ltr::Features` namespace, used to turn non-numeric feature columns into a numeric representation the model can consume.
+This directory encodes categorical features for the model. It takes text columns and replaces them with numeric indicator columns. `Ltr::Features::FeatureEncoder` encodes dataset rows and `Ltr::Features::EnrichedColumnEncoder` handles enriched columns. Both classes live in the `Ltr::Features::` namespace.
 
 ## Files
 

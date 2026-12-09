@@ -17,7 +17,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
     # Strips and downcases `user_query` in the query hashes it is given.
     # Returns copies of the queries that have events, each with an `events` list.
     def call(queries, events)
-      queries = clean_queries(queries)
+      queries = clean_queries(queries, doc_less_query_ids(events))
       valid_query_ids = extract_query_ids_from_queries(queries)
       context.logger.info("Found #{valid_query_ids.length} valid, unique query IDs")
 
@@ -34,8 +34,10 @@ class Ltr::DatasetAggregation::DatasetBuilder
 
       attr_reader :context
 
-      def clean_queries(queries)
-        normalized = queries.map { |query| normalize_query(query) }
+      # The sqlite engine only loads queries that a document-ID event references. A scoreless query
+      # that only document-less events reference is dropped without a warning, so both engines log the same.
+      def clean_queries(queries, doc_less_query_ids)
+        normalized = queries.map { |query| normalize_query(query, doc_less_query_ids) }
         scored = normalized.grep(Hash)
         unique = keep_first_per_query_id(scored)
         cleaned, without_hit_ids = unique.partition { |query| hit_ids?(query) }
@@ -43,16 +45,28 @@ class Ltr::DatasetAggregation::DatasetBuilder
         cleaned
       end
 
-      def normalize_query(query)
+      def normalize_query(query, doc_less_query_ids)
         user_query = query["user_query"]
         return nil if user_query.nil?
 
         normalized_text = user_query.strip.downcase
         return nil if normalized_text.empty? || query[context.query_id_field].blank?
-        return :no_scores if Ltr::DatasetAggregation::UbiQueryFields.scores_by_doc(query, query_id_field: context.query_id_field).nil?
+
+        if Ltr::DatasetAggregation::UbiQueryFields.scores_by_doc(query, query_id_field: context.query_id_field).nil?
+          return nil if doc_less_query_ids.include?(query[context.query_id_field].to_s)
+
+          return :no_scores
+        end
 
         query["user_query"] = normalized_text
         query
+      end
+
+      # Returns the query IDs that events reference, but only through events with no document ID.
+      def doc_less_query_ids(events)
+        with_doc_id = events.filter_map { |event| event[context.query_id_field].to_s if doc_id_present?(event) }.to_set
+        without_doc_id = events.filter_map { |event| event[context.query_id_field].to_s unless doc_id_present?(event) }.to_set
+        without_doc_id - with_doc_id
       end
 
       def hit_ids?(query)
@@ -61,7 +75,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
 
       def log_query_cleaning(original_count, cleaned, without_hit_ids, without_scores)
         context.logger.info("Query cleaning: #{original_count} -> #{cleaned.length} (#{original_count - cleaned.length} removed)")
-        context.logger.warn("Skipped #{without_scores} ubi_queries record(s) with no `scores`") if without_scores.positive?
+        Ltr::DatasetAggregation::SkippedQueries.report_without_scores(context.logger, without_scores)
         missing_ids = without_hit_ids.pluck(context.query_id_field)
         Ltr::DatasetAggregation::MissingHitIds.report(
           context.logger, missing_ids.length, missing_ids,
@@ -72,7 +86,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
       def keep_first_per_query_id(queries)
         unique = queries.uniq { |query| query[context.query_id_field].to_s }
         duplicates = queries.length - unique.length
-        context.logger.warn("Skipped #{duplicates} ubi_queries record(s) repeating an already-seen query_id; kept the first record for each") if duplicates.positive?
+        Ltr::DatasetAggregation::SkippedQueries.report_duplicates(context.logger, duplicates)
         unique
       end
 

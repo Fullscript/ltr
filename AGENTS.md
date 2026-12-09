@@ -34,7 +34,7 @@ Ruby >= 3.3 is required.
 - `lib/ltr.rb` — entry point: requires the core deps (the AWS, `sqlite3` and `opensearch-ruby` gems are optional and load through `Ltr::OptionalDependency.require!` where used), sets up the Zeitwerk autoloader, exposes `Ltr.config` / `Ltr.configure`.
 - `lib/ltr/` — one directory per concern (`dataset_aggregation/`, `optimize/`, `train/`, `deploy/`, `inference/`, ...). Most subdirectories have their own `README.md`, a short map of its folders and files. Read the relevant one before changing that area. Longer explanations live in `docs/`.
 - `lib/ltr/tasks/ltr.rake` — the `ltr:aggregate` / `ltr:optimize` / `ltr:train` rake tasks (thin wrappers over `Ltr::PipelineTask`). Host apps run `load "ltr/tasks/ltr.rake"`. There is no Railtie, and the directory holds no `.rb`, so Zeitwerk skips it.
-- `lib/ltr/features/transform_store.rb` — reads and writes the `.serving.json` file for each dataset. Aggregation writes it. Both deployers require it to set the model attributes. See [Dataset serving file](docs/model-files.md#dataset-serving-file).
+- `lib/ltr/features/transform_store.rb` — reads and writes the `.serving.json` file for each dataset. Aggregation writes it. Both deployers require it to set the model attributes. See [Feature transforms](docs/features.md#feature-transforms).
 - `yard/templates/` — the theme for `rake yard`. `.yardopts` points YARD at it. `yard/fonts/` holds the theme's font files, copied to `doc/fonts/` by `--asset`. `layout/html/setup.rb` adds `fulldoc/html/js/mermaid_init.js` to every page. That script loads `mermaid@12.3.0` from jsdelivr and draws each `mermaid` code block. Nothing under `lib/` depends on it.
 - `spec/` mirrors `lib/`. `spec/integration/` holds end-to-end tests.
 
@@ -56,8 +56,8 @@ Ruby >= 3.3 is required.
 - `docs/index.md` lists every doc. Update it when you add or remove one.
 - Follow [docs/AGENTS.md](docs/AGENTS.md) when you write or change a page under `docs/`.
 - Follow [semantic versioning](https://semver.org/).
-- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`.
-- Changing anything listed in [docs/public-api.md](docs/public-api.md) is a breaking change. Its changelog entry must say so.
+- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`. Add the new entry at the end of that list.
+- Anything a page in `docs/` tells a host to call, set or override is public. Changing it is a breaking change. Its changelog entry must say so. Anything no page in `docs/` mentions is internal.
 
 ## Maintainer-only
 
@@ -74,7 +74,6 @@ Only maintainers do these. Outside contributors leave them to the maintainers:
 - If the host app runs under Rails, the gem logs to `Rails.logger` unless the host sets a logger.
 - `Ltr::Ubi.query` and `Ltr::Ubi.event` take the model's `Ltr::ConfigLoader` as `config:` on each call. The gem holds no global loader, so a host with several models passes the loader of each one.
 - The gem reads no host constant except `Rails.logger`. A host sets `s3_client_builder` and `opensearch_connect_options_builder` through `Ltr.configure`. Without them the gem builds its own defaults.
-- Public API consumed by host apps must remain stable — see [docs/public-api.md](docs/public-api.md) before changing the signature of any entry in it.
 - Label transformers receive an `Ltr::Data::RowStore`. Use `Ltr::Data::RowStore.from_rows(rows)` when a spec starts with row hashes.
 
 ## Testing
@@ -93,4 +92,4 @@ Only maintainers do these. Outside contributors leave them to the maintainers:
 
 ## External resources
 
-The gem talks to AWS (S3, SSM, SageMaker) and OpenSearch. See [docs/host-integration.md](docs/host-integration.md) for the env-var table and [docs/host-run-pipelines.md](docs/host-run-pipelines.md) for the AWS resources.
+The gem talks to AWS (S3, SSM, SageMaker) and OpenSearch. See [host integration](docs/host-integration.md) for env vars and [AWS resources](docs/run-on-aws.md#before-you-start) for setup.

@@ -118,38 +118,6 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::QueryAggregator do
       expect(results.find { |row| row[:product_id] == "prodB" }).to include(purchase_count: 0, add_to_cart_count: 0)
     end
 
-    describe "a configured action no event carries" do
-      let(:targets) do
-        [
-          { "name" => "ctr", "numerator" => "view_count", "denominator" => "impression_count" },
-          { "name" => "wishlist", "numerator" => "add_to_wishlist_count" },
-        ]
-      end
-      let(:context) do
-        build_context(cascade_actions: %w[view add_to_wishlist], conversion_rate_targets: targets)
-      end
-      let(:record) do
-        query_record(scores_by_doc: { "prodA" => { "bm25_name" => 0.9 } }, events: [event("view", "prodA")])
-      end
-
-      it "logs the warning LabelCreator would log for a missing column" do
-        allow(context.logger).to receive(:warn)
-
-        described_class.new(context).call([record])
-
-        expect(context.logger).to have_received(:warn)
-          .with("conversion_rate_targets['wishlist']: column 'add_to_wishlist_count' not found, defaulting to 0")
-      end
-
-      it "does not warn about an action that had events or about the impression denominator" do
-        allow(context.logger).to receive(:warn)
-
-        described_class.new(context).call([record])
-
-        expect(context.logger).not_to have_received(:warn).with(/view_count|impression_count/)
-      end
-    end
-
     it "matches an event with an Integer doc id to the String doc id in the scores" do
       context = build_context
       record = query_record(

@@ -40,8 +40,10 @@ config:
 flowchart TB
     M["<b>Model order</b><br>1. Fish oil (0.2) × 1.0000 = 0.2000<br>2. Vitamin D3 (0.8) × 0.6309 = 0.5047<br>3. Vitamin D3 with K2 (0.5) × 0.5000 = 0.2500"] --> DCG["DCG = 0.9547"]
     I["<b>Best order</b><br>1. Vitamin D3 (0.8) × 1.0000 = 0.8000<br>2. Vitamin D3 with K2 (0.5) × 0.6309 = 0.3155<br>3. Fish oil (0.2) × 0.5000 = 0.1000"] --> IDCG["IDCG = 1.2155"]
-    DCG --> N["NDCG = 0.9547 / 1.2155 = 0.7855"]
+    DCG --> N("NDCG = 0.9547 / 1.2155 = 0.7855")
     IDCG --> N
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
 ```
 
 ## How LambdaMART weights a pair
@@ -68,7 +70,17 @@ config:
     height: 320
   themeVariables:
     xyChart:
-      plotColorPalette: "#2f6b4f"
+      backgroundColor: "#ffffff"
+      titleColor: "#1f2937"
+      xAxisLabelColor: "#1f2937"
+      xAxisTitleColor: "#1f2937"
+      xAxisTickColor: "#525b66"
+      xAxisLineColor: "#525b66"
+      yAxisLabelColor: "#1f2937"
+      yAxisTitleColor: "#1f2937"
+      yAxisTickColor: "#525b66"
+      yAxisLineColor: "#525b66"
+      plotColorPalette: "#525b66"
 ---
 xychart-beta
     title "Discount by rank"

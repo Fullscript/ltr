@@ -1,15 +1,13 @@
 # `lib/ltr/optimize/feature_selection`
 
-The interchangeable search strategies `Optimize::OptimizeFeatures` runs, selected by `optimization.feature_selection.strategy`. Everything here lives in the `Ltr::Optimize::FeatureSelection::` namespace. `OptimizeFeatures` still owns the feature list, the split resolution and the shared `Train::EvaluationCache`; a strategy only decides which candidate sets to try and which one to keep.
-
-The [Feature selection](../../../../docs/feature-selection.md) guide compares the three strategies and their cost.
+This directory selects a set of model features. Each strategy tests candidate feature sets on the optimization split and returns a selected set. `Ltr::Optimize::OptimizeFeatures` selects a strategy using `optimization.feature_selection.strategy`. The classes live in the `Ltr::Optimize::FeatureSelection::` namespace. The [Feature selection](../../../../docs/feature-selection.md) guide compares the strategies.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `strategy.rb` | Base class holding the shared trial plumbing, the complexity penalty, the `total_gain` importance ranking and the shrinking `sweep` the one-drop-per-step strategies fill in with `next_set`, plus `Strategy.build` mapping a configured strategy name onto one of the classes below and `Strategy.validate!`, which `ConfigValidator` calls so the name is checked in one place. |
+| `strategy.rb` | Base class for feature selection strategies. Builds a strategy by name and provides shared scoring and feature ranking. The score is the raw metric minus a complexity penalty for each feature. |
 | `trial.rb` | One trial: trains a booster on a candidate feature set and scores it on the optimization split, returning the score and the booster. |
-| `greedy_backward.rb` | Greedy backward elimination — the default, and the historical behaviour. |
+| `greedy_backward.rb` | Tries removing each feature and keeps the removal that improves the penalized score most. A removal can win even when the raw metric goes down. This is the default strategy. |
 | `importance_ranked.rb` | Ranks features once by the booster's `total_gain` importance, then sweeps the cut point. |
-| `rfe.rb` | Recursive feature elimination: drops the least important feature and re-ranks, every step. |
+| `rfe.rb` | Drops the least important feature and ranks the remaining features again at each step. |

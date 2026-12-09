@@ -2,25 +2,32 @@
 
 This guide trains a ranking model on your laptop and uses it to rerank one search. It needs no AWS account.
 
-You will run OpenSearch in Docker and load fake search and click data. Then you run the three pipelines. At the end you compare the old and new order of one search. Expect about 20 minutes. Most of it is `bundle install` and the Docker image download. The three pipelines take about 30 seconds on the fake data. On the test machine, with the Docker image and gems already downloaded, the whole guide ran in about 95 seconds.
+The guide starts OpenSearch in Docker and loads fake search and click data into it. Then it runs the three pipelines and compares the old and new order of one search. Allow about 20 minutes.
 
-Every block is meant to be pasted in order, in one terminal. Each step ends with a check and the output it should print. The output is trimmed.
-
-When you are done, the [AWS guide](run-on-aws.md) runs the same steps against S3, SSM and a SageMaker endpoint.
+Paste the commands in order in one terminal. Example output can differ.
 
 ```mermaid
-flowchart LR
+---
+config:
+  flowchart:
+    wrappingWidth: 480
+---
+flowchart TB
   A[OpenSearch in Docker] --> B[scripts/seed_ubi.rb]
   B --> C[ltr:aggregate]
-  C --> D[tmp/ltr/data/ltr_dataset.csv.gz]
+  C --> D[(tmp/ltr/data/ltr_dataset.csv.gz)]
   D --> E[ltr:optimize]
-  E --> F[config/ltr/local.yml]
+  E --> F[(config/ltr/local.yml)]
   F --> G[ltr:train]
-  G --> H[tmp/ltr/models/ltr_model.ubj]
+  G --> H[(tmp/ltr/models/ltr_model.ubj)]
   H --> I[scripts/rerank.rb]
+
+  classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+  classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+  class A external
 ```
 
-To learn the ideas behind each step, read [Learning to rank](learning-to-rank.md), [Labels from behavior](labels-from-behavior.md), [Features](features.md) and [Metrics](metrics.md). This guide does not repeat them.
+To learn the ideas behind each step, read [Learning to rank](learning-to-rank.md), [Labels from behavior](labels-from-behavior.md), [Features](features.md) and [Metrics](metrics.md).
 
 ## Before you start
 
@@ -32,11 +39,10 @@ bundle -v
 docker info --format '{{.MemTotal}}'
 ```
 
-Expect (your versions can differ):
+Expect output like this (the Bundler version is omitted):
 
 ```text
 ruby 3.3.3 (2024-06-12 revision f1c7b6f435) [arm64-darwin23]
-4.0.23
 8321138688
 ```
 
@@ -101,7 +107,7 @@ volumes:
 EOF
 ```
 
-The security plugin is off. This node is for your laptop only.
+The security plugin is off. Docker publishes port `9200`, so use this node only on a trusted network.
 
 ```bash
 docker compose up -d
@@ -159,8 +165,6 @@ curl -s -X PUT localhost:9200/ubi_events -H 'Content-Type: application/json' -d 
 echo
 ```
 
-Four fields need a specific type. [Required field types](ubi-documents.md#required-field-types) says which and what breaks without them. The mappings above already set them.
-
 Expect:
 
 ```text
@@ -170,13 +174,9 @@ Expect:
 
 ## Load sample data
 
-This script writes 3000 searches for 40 queries, with 30 products each. It uses the seed `1967`, so you get the same data as this guide.
+The script writes 3000 searches for 40 queries, with 30 results each. It uses the seed `1967` and saves a hidden quality score for each result.
 
-Each product has a hidden quality from 0 to 1. The `bm25_name`, `bm25_description` and `relevancy` scores follow the quality, with noise. So the page order is good but not perfect.
-
-Each search shows the products in `relevancy` order. A user looks down the page and reaches lower products less often. Better products get more `view`, `add_to_cart` and `purchase` events.
-
-The seed script needs a loader for the field names. This file builds it as `UBI_CONFIG`. It points at the gem's `example_config.yml`, so it works before `config/ltr/base.yml` exists.
+Create the config loader the script needs:
 
 ```bash
 cat > config/ltr_host.rb <<'EOF'
@@ -188,8 +188,6 @@ UBI_CONFIG = Ltr::ConfigLoader.new(
 )
 EOF
 ```
-
-The script builds every document with `Ltr::Ubi.query` and `Ltr::Ubi.event`. It passes `UBI_CONFIG` as `config:` on each call. You can use the same two methods to log real searches. It also saves the hidden quality to `tmp/ltr/truth.json`, so the last step can score the new order.
 
 Copy [`scripts/seed_ubi.rb`](../scripts/seed_ubi.rb) from the installed gem into `scripts/`. Then run it:
 
@@ -219,11 +217,9 @@ Expect:
 {"count":42614}
 ```
 
-The timestamps fall in the last 7 days. The loader reads only the UTC days that run from `max_days_ago` days (30 by default) before the current UTC date through the current UTC date. The data also stays under `n_events`, which the next step raises.
-
 ## Write the config
 
-The rake tasks never use the gem's own `example_config.yml`. A single config path must be a complete config. So copy the gem's default config into your project as `base.yml`. Then write a small override file with your settings.
+Copy the gem's default config into your project. Then write an override with the local settings:
 
 ```bash
 cp "$(bundle exec ruby -e 'require "ltr"; print File.join(Gem.loaded_specs["ltr"].full_gem_path, "lib/ltr/configuration/example_config.yml")')" config/ltr/base.yml
@@ -269,16 +265,7 @@ deploy:
 EOF
 ```
 
-The override lists only the keys that differ from `base.yml`, plus the three sections that `ltr:optimize` rewrites. `ltr:optimize` also adds an `optimized_features` list at the end of the file. It is merged over `base.yml`. Hashes merge key by key. Lists are replaced whole.
-
-The override holds `model.hyperparameters`, `search_time_features` and `feature_store.features` on purpose. `ltr:optimize` rewrites those three sections in this file. It adds a section that is missing.
-
-Every key is listed in the [Config reference](config.md). Other settings worth knowing:
-
-- `iterations: 10` makes the optimizer finish in seconds. The default is 50.
-- `n_events: 50000` is above the 42614 seeded events. The default is 10000, which would cut some of them.
-- `deploy.local: true` saves the model to `tmp/ltr/models/ltr_model.ubj` when the `deploy.metric` score is at or above `deploy.minimum_metric_value`. See [Config](config.md#deploy).
-- `dataset_builder.doc_id_field` stays `doc_id`, as in `base.yml`. `Ltr::Ubi.event` reads the loader that the seed script passes as `config:`. That loader must keep the same `doc_id_field` as the rake config. If you rename the field only in your override, the rake run reads a key the seeded events do not have, and `ltr:aggregate` stops with the `ArgumentError` listed under Troubleshooting.
+`ltr:optimize` writes its choices to `config/ltr/local.yml`. See the [config reference](config.md) for the settings.
 
 ## Add the rake tasks
 
@@ -309,7 +296,7 @@ Expect:
 
 ```text
 ltr:aggregate base config: config/ltr/base.yml, override config: config/ltr/local.yml
-ltr:aggregate wrote 1182 rows to tmp/ltr/data/ltr_dataset.csv
+ltr:aggregate wrote 1182 rows to /.../ltr-demo/tmp/ltr/data/ltr_dataset.csv
 ```
 
 The file on disk is `tmp/ltr/data/ltr_dataset.csv.gz`. Look at a few columns:
@@ -321,9 +308,8 @@ gzip -dc tmp/ltr/data/ltr_dataset.csv.gz | sed -n '1,3p' | cut -d, -f1-3,6-8,14
 Expect:
 
 ```text
-qid,user_query,doc_id,purchase_count,add_to_cart_count,view_count,label
-9,gaba,p38-09,0.0,0.0,3.0,1.0235659679258786
-9,gaba,p38-08,4.0,11.0,26.0,1.0079293494519408
+qid,user_query,doc_id,view_count,add_to_cart_count,purchase_count,label
+10,gaba,p38-09,3.0,0.0,0.0,1.0235659679258786
 ```
 
 The columns of the file are listed in [Data contracts](dataset-csv.md).
@@ -340,13 +326,11 @@ bundle exec rake "ltr:optimize[config/ltr/base.yml,config/ltr/local.yml]" 2>&1 |
 Expect:
 
 ```text
-ltr:optimize base config: config/ltr/base.yml, override config: config/ltr/local.yml
 ltr:optimize search_time_features: ["bm25_name", "relevancy_rank", "bm25_name_rank", "bm25_description_rank", "bm25_name_relative_score", "bm25_description_relative_score"]
 ltr:optimize feature_store_features: ["view_count", "add_to_cart_count", "purchase_count", "cart_conversion"]
-ltr:optimize hyperparameters: {:eval_metric=>"ndcg@12", ..., :learning_rate=>0.1548363423787587, :max_depth=>8, ..., :min_child_weight=>8, :subsample=>0.7853837193293272, :colsample_bytree=>0.6416115033241546}
 ```
 
-This step took about 4 seconds on the test machine. The optimizer dropped the features that did not help. It also tuned five hyperparameters. It wrote the result back into `config/ltr/local.yml`:
+Check the changes to `config/ltr/local.yml`:
 
 ```bash
 diff -U1 tmp/ltr/local.before.yml config/ltr/local.yml || true
@@ -357,22 +341,7 @@ Expect:
 ```text
 --- tmp/ltr/local.before.yml
 +++ config/ltr/local.yml
-@@ -3,8 +3,23 @@
-   hyperparameters:
-+    eval_metric: ndcg@12
-+    lambdarank_unbiased: true
-+    ndcg_exp_gain: false
-+    objective: rank:ndcg
-     n_estimators: 100
-+    learning_rate: 0.1548363423787587
-+    max_depth: 8
-+    lambdarank_num_pair_per_sample: 12
-+    early_stopping_rounds: 20
-+    verbose_eval: 10
-+    min_child_weight: 8
-+    subsample: 0.7853837193293272
-+    colsample_bytree: 0.6416115033241546
- 
+...
  search_time_features:
 -  - relevancy
    - bm25_name
@@ -382,12 +351,10 @@ Expect:
 +  - bm25_description_rank
 +  - bm25_name_relative_score
 +  - bm25_description_relative_score
- 
-@@ -15,2 +30,3 @@
+...
      - purchase_count
 +    - cart_conversion
- 
-@@ -38 +54,13 @@
+...
    local: true
 +
 +optimized_features:
@@ -403,8 +370,6 @@ Expect:
 +  - cart_conversion
 ```
 
-The optimizer writes the full set of hyperparameters, not only the tuned ones. So `objective` and `eval_metric` stay in the file. It also appends `optimized_features`, the exact list that `ltr:train` trains on.
-
 Your numbers can differ from the ones above if the data differs. With the seed `1967` they should match.
 
 ## Train
@@ -416,32 +381,15 @@ bundle exec rake "ltr:train[config/ltr/base.yml,config/ltr/local.yml]" 2>&1 | gr
 Expect:
 
 ```text
-ltr:train base config: config/ltr/base.yml, override config: config/ltr/local.yml
 ltr:train metrics: {"map@10"=>0.5348, "mrr@10"=>1.0, "ndcg"=>0.9829, "ndcg@5"=>0.9462, "ndcg@12"=>0.952, "precision"=>0.3955, "precision@5"=>0.8667, "recall@5"=>0.394}
-ltr:train sagemaker deploy: deployed=false, reason=disabled
 ltr:train local deploy: deployed=true, reason=local_saved, path=/.../ltr-demo/tmp/ltr/models/ltr_model.ubj
 ```
 
-The `ndcg@12` is near 1. That is too good to be true, and it is. The label and the stored features (such as `cart_conversion`) both come from the same click events. A real dataset scores lower. Treat the number as a sign that the pipeline ran, not as a measure of quality.
-
-The model score that matters is the last step, where the new order is checked against the hidden quality.
+The `ndcg@12` is near 1, which is too good to be true. The label and the stored features (such as `cart_conversion`) both come from the same click events. A real dataset scores lower.
 
 ## Rerank a search
 
-`scripts/rerank.rb` takes one query. It reads the latest search for that query from OpenSearch. It sends the products and their features to `Ltr::Inference::Base.call`. Then it prints the new order and scores both orders against the hidden quality.
-
-### What the script sends for a stored feature
-
-The saved model holds a feature store, because `base.yml` sets `feature_store.include_in_deployment: true`. The script reads the stored features (here `view_count`, `add_to_cart_count`, `purchase_count` and `cart_conversion`) from the first dataset row of each product and sends them with the product. `Ltr::Data::Csv.read` reads an empty cell in that row as `Float::NAN`. `LocalReranker` reads a `NaN` the same as a left-out field, so it looks the feature up in the store. The table shows what the model gets for one stored feature of one product.
-
-| Product | Script sends | Model gets |
-|---|---|---|
-| In the dataset, with a value in its first row | that value | that value |
-| In the dataset, with `NaN` in its first row, and the store has a value | `NaN` | the store value |
-| In the dataset, with `NaN` in its first row, and the store has no value | `NaN` | a missing value, as XGBoost saw for an empty cell in training |
-| Absent from the dataset | `0` | `0`, because the reranker reads the store only when no number is sent |
-
-This copy is right only because the walkthrough sets no `feature_transformations`. See the [request rules](inference.md#rules-for-fields).
+Create and run the script to compare the old and new order for one search. See [where each feature value comes from](inference.md#where-each-feature-value-comes-from) for how inference uses the values.
 
 ```bash
 cat > scripts/rerank.rb <<'EOF'
@@ -526,9 +474,7 @@ NDCG@10 old order: 0.944
 NDCG@10 new order: 0.972
 ```
 
-The table lists the top 10 products of the new order. `old rank` is where the page showed the product. `quality` is the hidden quality. Good products move up. NDCG@10 is 1 when the order matches the hidden quality.
-
-Run it over all 40 queries:
+`old rank` is where the page showed the product, and `quality` is the hidden quality. The scores compare each order with the hidden quality. See [Metrics](metrics.md) for NDCG. Optionally, run all 40 queries:
 
 ```bash
 bundle exec ruby scripts/rerank.rb --all
@@ -542,17 +488,13 @@ mean NDCG@10 old order: 0.878
 mean NDCG@10 new order: 0.960
 ```
 
-One query gets worse. The model sees only a few stored features, and the click counts are noisy. The model also trained on most of these queries, so this score looks better than it would on new queries.
-
-[Inference](inference.md) explains how to call the model from your own code, and [the request and response](inference.md#inference-request) are listed there.
+The model trained on most of these queries. These scores do not measure its quality on new queries.
 
 ## Next steps
 
-- Log real searches and clicks with `Ltr::Ubi.query` and `Ltr::Ubi.event`. The seed script shows the call.
-- For a large pull from OpenSearch, set `dataset_builder.aggregation_engine: sqlite`. It keeps the events on disk, not in memory. Add `gem "sqlite3", "~> 2.0"` to your `Gemfile` first.
-- Try another label with `label_transformer.class`. [Labels from behavior](labels-from-behavior.md) explains the options.
-- Set `dataset_builder.cascade_cutoff: false` to keep products that users never reached. They become label 0 examples.
-- Run the same pipelines on AWS with the [AWS guide](run-on-aws.md).
+- Log real searches and clicks with `Ltr::Ubi.query` and `Ltr::Ubi.event`. See [UBI documents](ubi-documents.md).
+- Use the model from your own code. See [Inference](inference.md).
+- Run the pipelines on AWS with the [AWS guide](run-on-aws.md).
 
 ## Clean up
 
@@ -562,23 +504,3 @@ rm -rf tmp/ltr
 ```
 
 `down -v` also deletes the OpenSearch data volume.
-
-## Troubleshooting
-
-| What you see | Cause | Fix |
-|---|---|---|
-| A load error that names `libomp.dylib` or `libgomp` | The OpenMP library is missing. | macOS: `brew install libomp`. Debian or Ubuntu: `apt install libgomp1`. |
-| `bind: address already in use` for port 9200 | Another OpenSearch is running. | Stop it, or change `"9200:9200"` in `docker-compose.yml` and use the new port in `OPENSEARCH_URL`. |
-| The OpenSearch container exits with code 137 | Docker ran out of memory. | Give Docker at least 4 GB, then run `docker compose up -d` again. |
-| `OpenSearch URL is required` | `ubi_data_loader.opensearch.url` is empty. | Use the override from this guide. It sets the URL. |
-| `ltr:train needs a config path` | The task got no config path. | Pass both paths: `"ltr:train[config/ltr/base.yml,config/ltr/local.yml]"`. |
-| A run uses the wrong config when you pass one path | `LTR_CONFIG` is set in your shell. The one path then counts as the override. | Run `unset LTR_CONFIG`, or pass both paths. |
-| `ArgumentError: UBI queries cannot be empty` and `Events loaded: 0 total events` in the log (`ruby` engine) | The index is empty, its events are outside the date range, or none has an action the loader counts. The loader ignores `impression` events. | Count events with `curl 'localhost:9200/ubi_events/_count'`. Check the `timestamp` values and raise `ubi_data_loader.max_days_ago` in the override if the events are too old. Check that events use an action named by a numerator or denominator in `dataset_builder.conversion_rate_targets`. |
-| `ArgumentError: UBI events cannot be empty (no cascade-action events staged)` and `Staged 0 cascade-action event rows, 0 unique query IDs` in the log (`sqlite` engine) | No event matched the date and action filters, or every matching event has a blank query ID. The log has no `Events loaded` line. | Start with the checks for the `ruby` engine. Check that matching events have a query ID in the field named by `dataset_builder.query_id_field` (default `query_id`). |
-| `Faraday::ConnectionFailed: Failed to open TCP connection to <host>:<port>` after 5 `OpenSearch request failed (attempt n/5)` warnings, with 100 seconds of waits between attempts, plus the time each attempt takes | Nothing answers at the URL in `ubi_data_loader.opensearch.url`. The error names the host and port but not the key. | Check `ubi_data_loader.opensearch.url` and `OPENSEARCH_URL`. Run `docker compose up -d` if the container is down. The old dataset and model stay in place. |
-| `ltr:aggregate` ends without a line saying it wrote the dataset | The command filters for `ltr:aggregate`, which hides warnings such as `OpenSearch request failed`. | Rerun the `ltr:aggregate` command without the `grep` and `sed` pipes to see the full output. |
-| <code>ArgumentError: No ubi_queries record has query_response_hit_ids. Check dataset_builder.hit_ids_field.</code> | No query document has hit ids under that field. | Check `dataset_builder.hit_ids_field`. Index queries with `Ltr::Ubi.query`. It requires `hit_ids:`. |
-| <code>ArgumentError: None of the &lt;n&gt; events has `event_attributes.&lt;field&gt;`.</code> | No cascade-action event has the doc id under that field. This is the value of `dataset_builder.doc_id_field`. Events of other actions are not counted. | Check `dataset_builder.doc_id_field`. Index events with `Ltr::Ubi.event`. |
-| `search_phase_execution_exception` with `No mapping found for [timestamp] in order to sort on` | The events index was created without the `timestamp` mapping. OpenSearch answers with HTTP 400, so the loader raises it at once. | Delete both indices. Create them again with the mapping files above. |
-| `bulk load failed: ... Limit of total fields [1000]` | `ubi_queries` has no mapping, or `query_attributes` is not `enabled: false`. | Delete both indices. Create them again with the mappings above. |
-| `Missing features in dataset: ...` warning in the log | A feature in the config is not a column of the CSV. The listed features are skipped. | Check the feature names in the config against the CSV columns. |

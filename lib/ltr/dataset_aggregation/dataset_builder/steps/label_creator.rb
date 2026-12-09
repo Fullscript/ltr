@@ -10,15 +10,12 @@ class Ltr::DatasetAggregation::DatasetBuilder
     end
 
     # Returns the rows with a `:raw_label` column, which is the weighted sum of the smoothed rate of each rate target.
-    # A numerator or denominator column that is missing is added with 0 and a warning.
     # Raises `ArgumentError` if a numerator is bigger than its denominator, unless the rate sets `allow_invariant_violation`.
     # In that case it logs a warning instead.
     def call(aggregated_data)
       return aggregated_data if aggregated_data.empty?
 
       rate_targets = context.conversion_rate_targets
-      backfill_missing_columns!(aggregated_data, rate_targets)
-
       rate_columns = rate_targets.to_h { |rate| [rate, pluck_rate_columns(aggregated_data, rate)] }
       check_numerator_within_denominator!(rate_targets, rate_columns, aggregated_data)
 
@@ -33,17 +30,6 @@ class Ltr::DatasetAggregation::DatasetBuilder
     private
 
       attr_reader :context
-
-      def backfill_missing_columns!(aggregated_data, rate_targets)
-        rate_targets.each do |rate|
-          [numerator_key(rate), denominator_key(rate)].each do |column|
-            next if aggregated_data.keys.include?(column)
-
-            context.logger.warn(Ltr::DatasetAggregation::CascadeActions.missing_column_warning(rate["name"], column))
-            aggregated_data.add_column(column, default: 0)
-          end
-        end
-      end
 
       def pluck_rate_columns(aggregated_data, rate)
         [aggregated_data.pluck(numerator_key(rate)), aggregated_data.pluck(denominator_key(rate))]

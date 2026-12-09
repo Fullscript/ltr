@@ -1,6 +1,6 @@
 # `lib/ltr/features`
 
-Feature engineering and encoding within the `Ltr::Features` namespace, shared across the training and inference paths. Covers deriving additional features from raw relevance scores, applying per-feature transformations, and one-hot encoding categorical features.
+This directory prepares features for training and inference. It takes scores and categorical values and produces derived and encoded features. `Ltr::Features::FeatureEngineering` provides methods for dataset rows and inference items. The classes live in the `Ltr::Features::` namespace.
 
 ## Subfolders
 
@@ -13,7 +13,7 @@ Feature engineering and encoding within the `Ltr::Features` namespace, shared ac
 | File | Purpose |
 |---|---|
 | `feature_engineering.rb` | Derives rank and relative-score features per query. A missing score gets NaN. `engineer_features` works on an `Ltr::Data::RowStore`. `engineer_features_for_items` works on an inference item list and clamps an infinite score first. |
-| `feature_transformer.rb` | Applies configured `log1p`, `sqrt` and `z_score` steps to an `Ltr::Data::RowStore` before training. Its `z_score` mean and std skip `NaN`. It keeps the steps it applied. |
+| `feature_transformer.rb` | Applies configured `log1p`, `sqrt` and `z_score` steps to dataset rows. The `z_score` mean and standard deviation skip `NaN`. Keeps the steps it applied. |
 | `float32_range.rb` | Clamps a number to plus or minus the float32 maximum. `NaN` and `nil` stay as they are. Serving uses it so an infinite or too large value is scored, because XGBoost rejects an infinity in the matrix. |
 | `transform_steps.rb` | Applies saved transform steps to one value. `FeatureTransformer` and `LocalReranker` both use it, and the Python scorer mirrors it. |
-| `transform_store.rb` | Manages the [`.serving.json` file](../../../docs/model-files.md#dataset-serving-file) next to the modelling dataset. Copies the transform steps and one-hot column names into the model file as attributes. The file can also hold `fallback_feature_totals`, the values for documents with no train rows. |
+| `transform_store.rb` | Manages the [`.serving.json` file](../../../docs/features.md#feature-transforms) next to the modelling dataset. Copies the transform steps and one-hot column names into the model file as attributes. The file can also hold `fallback_feature_totals`, the values for documents with no train rows. |

@@ -58,7 +58,7 @@ Copy `lib/ltr/configuration/example_config.yml` into your app and set the pipeli
 
 Pass an `Ltr::ConfigLoader` as `config:` on each `Ltr::Ubi.query` and `Ltr::Ubi.event` call. The gem keeps no global loader. A missing `config:` or a value that is not an `Ltr::ConfigLoader` raises `ArgumentError`.
 
-Build the loader from the same base file and override file that the model's pipeline uses. The override file is deep-merged over the base file, so it only holds the values that differ for one variant, such as a region, a user group or an app. [Config](config.md#how-a-file-is-loaded) explains the merge and the validation.
+Build the loader from the same base file and override file that the model's pipeline uses. The override file is deep-merged over the base file, so it only holds the values that differ for one variant, such as a region, a user group or an app. [Config](config.md#how-a-config-file-is-loaded) explains the merge and the validation.
 
 In the example below, a host has one base file for its catalog search and one override file for its US users. The loader reads both files as soon as it is built, so a missing file raises `Ltr::ConfigurationError` at that point. A relative path starts at `Ltr.config.root`.
 
@@ -106,7 +106,7 @@ The services you need depend on where you store data and serve the model. The ta
 | SSM Parameter Store | Chosen features and hyperparameters when `ssm.enabled` is `true` |
 | SageMaker | Deploying a model to an endpoint and calling that endpoint |
 
-The default S3 client and the SSM and SageMaker Runtime clients use the [AWS SDK for Ruby](https://docs.aws.amazon.com/sdk-for-ruby/v3/developer-guide/credential-providers.html) defaults for credentials and region. The SageMaker deployer uses `training.s3_region` for its region. [Run the pipelines from a host app](host-run-pipelines.md#aws-resources) covers the resources. [Run the pipelines on AWS](run-on-aws.md#before-you-start) shows how to set them up.
+The default S3 client and the SSM and SageMaker Runtime clients use the [AWS SDK for Ruby](https://docs.aws.amazon.com/sdk-for-ruby/v3/developer-guide/credential-providers.html) defaults for credentials and region. The SageMaker deployer uses `training.s3_region` for its region. [Run the pipelines on AWS](run-on-aws.md#before-you-start) covers the resources and how to set them up.
 
 ## Set the environment variables
 
@@ -124,5 +124,5 @@ The rake tasks read `LTR_CONFIG`. The other variables in the table are read by E
 ## Next steps
 
 - Log searches and user actions with [Logging UBI documents](ubi-logging.md).
-- Run the pipelines with [Rake tasks](rake-tasks.md) or [from Ruby](host-run-pipelines.md#run-the-pipelines-from-ruby).
+- Run the pipelines with [Rake tasks](rake-tasks.md).
 - Send search results to the model as [Inference](inference.md) describes. [Features](features.md) lists the values the host sends.

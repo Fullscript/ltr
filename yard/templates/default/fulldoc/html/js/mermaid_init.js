@@ -15,7 +15,20 @@ document.addEventListener("DOMContentLoaded", function () {
       startOnLoad: false,
       deterministicIds: true,
       flowchart: { wrappingWidth: 400 },
-      themeVariables: { edgeLabelBackground: "#ffffff" },
+      theme: "base",
+      themeVariables: {
+        primaryColor: "#f7f7f7",
+        primaryBorderColor: "#525b66",
+        primaryTextColor: "#1f2937",
+        lineColor: "#525b66",
+        textColor: "#1f2937",
+        background: "#ffffff",
+        clusterBkg: "#f7f7f7",
+        clusterBorder: "#aeb6bf",
+        fontFamily: "Arial, sans-serif",
+        fontSize: "16px",
+        edgeLabelBackground: "#ffffff",
+      },
       themeCSS: ".labelBkg { padding: 2px 6px; background-color: #ffffff; } span.edgeLabel { display: block; } .edgeLabel p { margin: 0; }",
     });
     module.default.run({ querySelector: "pre.mermaid" });

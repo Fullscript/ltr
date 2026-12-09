@@ -6,15 +6,15 @@ This page explains the gem's error classes and how it handles errors from other 
 
 `Ltr::Error` inherits from `StandardError`. The five classes below inherit from `Ltr::Error`, so a host app can rescue them all with `rescue Ltr::Error`.
 
-The gem also raises `Ltr::Error` when `tar` exits unsuccessfully while packaging a model. Check that `tar` can write the archive. See [Model files](model-files.md#model-file).
+The gem also raises `Ltr::Error` when `tar` exits unsuccessfully while packaging a model. Check that `tar` can write the archive. See [Train and deploy](run-on-aws.md#train-and-deploy).
 
 | Class | When it is raised and what to do |
 |---|---|
-| `Ltr::ConfigurationError` | A config is invalid or a required setting, serving file or model metadata is missing. Check the config and the affected feature's instructions. See [Config](config.md) and [Model files](model-files.md#dataset-serving-file). |
+| `Ltr::ConfigurationError` | A config is invalid or a required setting, serving file or model metadata is missing. Check the config and the affected feature's instructions. See [Config](config.md) and [Feature transforms](features.md#feature-transforms). |
 | `Ltr::DeployError` | A SageMaker endpoint fails to reach the expected state or serves an older config. Check the endpoint in SageMaker and correct the cause before deploying again. See [Run on AWS](run-on-aws.md#train-and-deploy). |
-| `Ltr::InvalidDatasetError` | A dataset or a User Behavior Insights (UBI) query record is missing or malformed. Correct the data or rebuild the dataset. See [Modelling dataset CSV](dataset-csv.md) and [UBI documents](ubi-documents.md). |
+| `Ltr::InvalidDatasetError` | A dataset or a User Behavior Insights (UBI) query record is missing or malformed, or aggregation gives no rows. Correct the data or rebuild the dataset. See [Modelling dataset CSV](dataset-csv.md) and [UBI documents](ubi-documents.md). |
 | `Ltr::MissingDependencyError` | A feature needs an optional gem that is missing or outside its supported versions. Add a supported version to the host app's Gemfile. See [Installation](../README.md#installation). |
-| `Ltr::SqliteError` | A SQLite aggregation statement fails. Check its `statement` and `error_code` and the aggregation log. See [Aggregation engines](aggregation-engines.md#when-a-sqlite-run-fails). |
+| `Ltr::SqliteError` | A SQLite aggregation statement fails. Check its `statement` and `error_code` and the aggregation log. See [Aggregation engines](aggregation-engines.md). |
 
 ## Errors from other libraries
 

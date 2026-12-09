@@ -14,7 +14,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
     # Each cascade action has a `<action>_count` column, which is 0 when no event has that action.
     # Queries with the same text and extra qid fields share one `qid`.
     # The `qid` numbers start at 1 and have no gaps. A query that adds no rows takes no number.
-    # A score named like a column the gem writes is left out, and one warning names the scores left out.
+    # A number, text or boolean score named like a column the gem writes is left out, and one warning names the scores left out.
     def call(queries_with_events)
       qid_by_query_key = {}
       displayed_rows = 0
@@ -34,7 +34,6 @@ class Ltr::DatasetAggregation::DatasetBuilder
         results.concat(doc_rows)
       end
 
-      warn_absent_cascade_actions(results)
       warn_shadowed_scores
       context.cascade_actions.each { |action| results.update_column(:"#{action}_count") { |count| count || 0 } }
       log_cascade_summary(displayed_rows, results.length - unexamined_rows, unexamined_rows)
@@ -49,12 +48,6 @@ class Ltr::DatasetAggregation::DatasetBuilder
         return if shadowed_scores.empty?
 
         context.logger.warn(Ltr::DatasetAggregation::CascadeActions.shadowed_scores_warning(shadowed_scores))
-      end
-
-      def warn_absent_cascade_actions(results)
-        present_actions = context.cascade_actions.select { |action| results.keys.include?(:"#{action}_count") }
-        Ltr::DatasetAggregation::CascadeActions.absent_column_warnings(context.conversion_rate_targets, present_actions)
-          .each { |message| context.logger.warn(message) }
       end
 
       def build_qid_key(query_data)
@@ -142,9 +135,12 @@ class Ltr::DatasetAggregation::DatasetBuilder
       end
 
       def add_scores!(doc_features, scores)
-        shadowed, kept = scores.partition { |name, _| context.reserved_feature?(name) }
-        shadowed_scores.merge(shadowed.map { |name, _| name.to_sym })
-        columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(kept.to_h)
+        columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(scores) do |name, _|
+          next false unless context.reserved_feature?(name)
+
+          shadowed_scores << name.to_sym
+          true
+        end
         columns.each do |name, score_value|
           doc_features[name] = score_value
           context.feature_names << name

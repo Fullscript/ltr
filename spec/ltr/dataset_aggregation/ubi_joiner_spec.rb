@@ -60,7 +60,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::UbiJoiner do
       described_class.new(context).call([query("q1", "2024-01-02"), query("q1", "2024-01-01")], [event("q1", "b")])
 
       expect(logger).to have_received(:info).with("Query cleaning: 2 -> 1 (1 removed)")
-      expect(logger).to have_received(:warn).with(/Skipped 1 ubi_queries record\(s\) repeating an already-seen query_id/)
+      expect(logger).to have_received(:warn).with(/Skipped 1 ubi_queries record\(s\) repeating an already-seen query_id; kept the newest record for each/)
     end
 
     it "drops a record with no hit ids and logs one summary line with its id" do

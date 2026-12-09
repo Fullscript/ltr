@@ -1,6 +1,6 @@
 # Data contracts
 
-This page lists what each stage of the gem hands to the next stage: who writes each file or document, who reads it, and which config key says where it lives. It follows the doc id and the feature names that must match from the User Behavior Insights (UBI) documents to an inference request. The [UBI documents](ubi-documents.md) page gives the shape and the rules of the UBI query and event documents. The [dataset CSV](dataset-csv.md), the [model files](model-files.md) and the [inference payload](inference.md) each have their own page.
+This page lists what each stage of the gem hands to the next stage: who writes each file or document, who reads it, and which config key says where it lives. It follows the doc id and the feature names that must match from the User Behavior Insights (UBI) documents to an inference request. The [UBI documents](ubi-documents.md) page gives the shape and the rules of the UBI query and event documents. The [dataset CSV](dataset-csv.md) and the [inference payload](inference.md) each have their own page.
 
 ## Glossary
 
@@ -27,11 +27,11 @@ The table shows each file or document that one stage writes and a later stage re
 | User Behavior Insights query documents | Host app (`Ltr::Ubi.query`) | Dataset pipeline | Index `ubi_data_loader.index.queries` (shipped `ubi_queries`) | [UBI query documents](ubi-documents.md#query-documents) |
 | User Behavior Insights event documents | Host app (`Ltr::Ubi.event`) | Dataset pipeline | Index `ubi_data_loader.index.events` (shipped `ubi_events`) | [UBI event documents](ubi-documents.md#event-documents) |
 | Modelling dataset CSV | Dataset pipeline | Optimize and modelling pipelines, feature store build | `training.modelling_dataset_path` with `.gz` added, local or S3 | [Modelling dataset CSV](dataset-csv.md) |
-| Dataset serving file | Dataset pipeline | Local and [SageMaker](https://docs.aws.amazon.com/sagemaker/) deploys | `training.modelling_dataset_path` with `.csv` replaced by `.serving.json`, local or S3 | [Dataset serving file](model-files.md#dataset-serving-file) |
+| Dataset serving file | Dataset pipeline | Local and [SageMaker](https://docs.aws.amazon.com/sagemaker/) deploys | `training.modelling_dataset_path` with `.csv` replaced by `.serving.json`, local or S3 | [Feature transforms](features.md#feature-transforms) |
 | Features and hyperparameters | Optimize pipeline | Modelling pipeline and deployment | The config file, and SSM when `ssm.enabled` is `true` | [Optimization](optimization.md) |
-| Model file | Modelling pipeline | Local reranker or SageMaker endpoint | `deploy.local_path`, or `model.tar.gz` in `deploy.sagemaker_bucket` | [Model and feature store files](model-files.md) |
-| `features.json` | Modelling pipeline, on every SageMaker deploy | SageMaker endpoint | `code/` inside `model.tar.gz` | [Model and feature store files](model-files.md) |
-| Feature store | Modelling pipeline, on a deploy with `feature_store.include_in_deployment: true` | Local reranker or SageMaker endpoint | The `feature_store` attribute of the local model file, or `code/feature_store.json` inside `model.tar.gz` | [Model and feature store files](model-files.md) |
+| Model file | Modelling pipeline | Local reranker or SageMaker endpoint | `deploy.local_path`, or `model.tar.gz` in `deploy.sagemaker_bucket` | [Local model cache](inference.md#local-model-cache) and [Train and deploy](run-on-aws.md#train-and-deploy) |
+| `features.json` | Modelling pipeline, on every SageMaker deploy | SageMaker endpoint | `code/` inside `model.tar.gz` | [Which features the model reads](features.md#which-features-the-model-reads) |
+| Feature store | Modelling pipeline, on a deploy with `feature_store.include_in_deployment: true` | Local reranker or SageMaker endpoint | The `feature_store` attribute of the local model file, or `code/feature_store.json` inside `model.tar.gz` | [How the model gets feature-store values](features.md#how-the-model-gets-feature-store-values) |
 | Inference request | Host app | Local reranker or SageMaker endpoint | The `payload` of `Ltr::Inference::Base.call` | [Inference](inference.md) |
 
 ## Names that must match
@@ -47,40 +47,35 @@ config:
 flowchart LR
     subgraph LOG["Logged at search time"]
         direction TB
-        Q("<b>UBI query document</b><br>scores of prodA:<br>bm25_name 0.9")
-        E("<b>UBI event document</b><br>event_attributes.doc_id: prodA<br>action_name: view")
+        Q[("<b>UBI query document</b><br>scores of prodA:<br>bm25_name 0.9")]
+        E[("<b>UBI event document</b><br>event_attributes.doc_id: prodA<br>action_name: view")]
     end
     subgraph TRAIN["Built by the dataset pipeline"]
         direction TB
-        R("<b>Dataset CSV row</b><br>doc_id: prodA<br>bm25_name: 0.9<br>view_count: 340")
+        R[("<b>Dataset CSV row</b><br>doc_id: prodA<br>bm25_name: 0.9<br>view_count: 340")]
     end
     subgraph DEPLOY["Built by deploy"]
         direction TB
-        FS("<b>Feature store JSON</b><br>view_count of prodA: 340.0")
+        FS[("<b>Feature store JSON</b><br>view_count of prodA: 340.0")]
     end
     subgraph SEND["Sent at query time"]
         direction TB
-        H("<b>Host app request</b><br>id: prodA<br>bm25_name: 0.9")
+        H["<b>Host app</b><br>request: id: prodA<br>bm25_name: 0.9"]
     end
-    EP("<b>SageMaker endpoint</b><br>bm25_name from the request<br>view_count from the feature store")
+    EP["<b>SageMaker endpoint</b><br>bm25_name from the request<br>view_count from the feature store"]
 
     LOG --> R
     R --> FS
     H --> EP
     FS --> EP
 
-    classDef logged fill:#e8f0fe,stroke:#3b5bdb,stroke-width:1.5px,color:#1b2a5c
-    classDef built fill:#e6f4ea,stroke:#2b8a3e,stroke-width:1.5px,color:#14391f
-    classDef sent fill:#fdf2e3,stroke:#d9730d,stroke-width:1.5px,color:#4a2a07
-    classDef endpoint fill:#eceff1,stroke:#455a64,stroke-width:2px,color:#1c262b
-    class Q,E logged
-    class R,FS built
-    class H sent
-    class EP endpoint
-    style LOG fill:#f5f8ff,stroke:#3b5bdb,stroke-width:1px,color:#1b2a5c
-    style TRAIN fill:#f4faf6,stroke:#2b8a3e,stroke-width:1px,color:#14391f
-    style DEPLOY fill:#f4faf6,stroke:#2b8a3e,stroke-width:1px,color:#14391f
-    style SEND fill:#fffaf2,stroke:#d9730d,stroke-width:1px,color:#4a2a07
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    style LOG fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
+    style TRAIN fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
+    style DEPLOY fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
+    style SEND fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
+    classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+    class H,EP external
 ```
 
 The table shows where each name sits at each stage. `<doc_id_field>` is the value of `dataset_builder.doc_id_field`, which defaults to `doc_id`.

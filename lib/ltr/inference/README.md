@@ -1,11 +1,11 @@
 # `lib/ltr/inference`
 
-Runtime reranking within the `Ltr::Inference` namespace. A dispatcher selects the backend based on config, routing reranking requests to either an in-process local XGBoost model or a deployed SageMaker endpoint.
+This directory reranks search results at request time. It sends request data to a local XGBoost model or a SageMaker endpoint and returns the backend's response. Call `Ltr::Inference::Base.call` to select a backend. The classes live in the `Ltr::Inference::` namespace.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `base.rb` | Entry point dispatcher that routes to the local reranker when `deploy.local` is enabled, otherwise to the SageMaker client. |
-| `local_reranker.rb` | Reranks items in-process using a locally persisted XGBoost model, cached per path behind a mutex, with the steps, one-hot column names and feature store saved in the model file. It follows the same serving rules as `inference.py`, including clamping an infinite or too large value to the float32 range. |
-| `sagemaker_client.rb` | Reranks items by invoking a deployed SageMaker endpoint with the serialized payload and parsing the response. `config` may be `nil` when a custom endpoint is passed; the client then uses the default 0.5s open and read timeouts. |
+| `base.rb` | Sends requests to the selected backend. Without an explicit backend it uses local inference when `deploy.local` is `true`. Otherwise it uses SageMaker. |
+| `local_reranker.rb` | Reranks items with a local XGBoost model and caches each loaded model by path. Reads feature transforms and any feature store from the model file. Follows the same feature serving rules as `inference.py` for values both backends accept, including clamping an infinite or too large value to the float32 range. The two backends accept different numeric strings. For example, `"Infinity"` raises `ArgumentError` in Ruby and is clamped in Python. |
+| `sagemaker_client.rb` | Sends a payload to a SageMaker endpoint and parses the response. With a custom endpoint and no config it uses 0.5 second open and read timeouts. |

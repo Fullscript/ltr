@@ -1,80 +1,57 @@
 # Aggregation engines
 
-This page explains when to pick the `sqlite` aggregation engine over the default `ruby` one, which config keys set it up, and what both engines give. It also covers what a failed `sqlite` run logs, and how much memory and disk each engine needs.
+Aggregation reads the [UBI](https://docs.opensearch.org/latest/search-plugins/ubi/index/) queries and events that [OpenSearch](https://docs.opensearch.org/latest/) holds. It joins them into one row for each query group and document. The gem has two aggregation engines. The `sqlite` engine keeps the data in an [SQLite](https://www.sqlite.org/) database, so it can handle a pull that does not fit in memory. The gem fills the database and queries it with Structured Query Language (SQL) statements. This page says when to pick `sqlite` and which config keys set it up. It also says how much memory and disk each engine needs. [Labels from behavior](labels-from-behavior.md) explains the aggregation steps.
 
-Aggregation joins the [UBI](https://docs.opensearch.org/latest/search-plugins/ubi/index/) (User Behavior Insights) queries and events from [OpenSearch](https://docs.opensearch.org/latest/) into one row per query group and document. A query group is the set of searches that share a `user_query` and the `dataset_builder.additional_qid_fields` values. Each group gets one `qid`. Both engines number the groups from 1 with no gaps, in the order of each group's first row. Later, `DatasetFilters` drops the groups below `min_documents_per_query` and numbers the kept groups from 1 again, with no gaps, in the same order. A cascade action is an action that `dataset_builder.conversion_rate_targets` names as a numerator or a denominator, such as `add_to_cart`. Both engines hand their rows to `DatasetFinalizer`, so labelling, feature encoding and the data split run the same code. [Labels from behavior](labels-from-behavior.md) explains the aggregation steps.
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Aggregation engine | The code that joins the UBI queries and events into one row for each query group and document. `dataset_builder.aggregation_engine` picks it, `ruby` (default) or `sqlite`. The `ruby` engine keeps the data in memory. The `sqlite` engine keeps it in a SQLite database. |
+| Cascade | The rule that decides which documents a user examined in a session. Every document at or above the deepest position with a cascade action is examined. The documents below it are dropped unless `dataset_builder.cascade_cutoff` is `false`. |
+| Cascade action | A configured action other than `impression`. The loaders read only the events of cascade actions, and the cascade cutoff uses only them. |
+| Configured action | An action that a `dataset_builder.conversion_rate_targets` entry names as a `numerator` or a `denominator`. The `_count` suffix is left off the name, so `view_count` gives the action `view`. `impression` is a configured action when a rate target names `impression_count`. |
+| Hit ids | The list of doc ids that one search showed, in the order the page showed them. The loader reads it from the field that `dataset_builder.hit_ids_field` names, which defaults to `query_response_hit_ids`. A doc's position is its place in that list, counted from 1. |
+| OpenSearch | The search engine that runs the search and returns the candidates. It also holds the UBI indices that the dataset pipeline reads. |
+| Query group | All rows that share a `qid`. A group holds the candidate documents for one `user_query` and one value of each `dataset_builder.additional_qid_fields` field. XGBoost builds pairs only inside a group. |
+| Session | One search by one user, which is one record in the queries index. The docs also call it a query record. |
+| SQLite | A database that keeps its data in one file on disk. The `sqlite` aggregation engine uses it through the `sqlite3` gem. |
+| Staging folder | The folder `ltr-aggregation-*` that one `sqlite` run makes under `dataset_aggregation.staging_root`. It holds the SQLite database and its temporary files. The run deletes it when it ends or fails. |
+| UBI | User Behavior Insights, the query and event logs that the host app writes to OpenSearch. The shipped index names are `ubi_queries` and `ubi_events`. |
 
 ## Choose an engine
 
-| | `ruby` (default) | `sqlite` |
-|---|---|---|
-| Held in memory | Every fetched event and search record | One OpenSearch page, then the aggregated rows |
-| Disk | None | The downloaded rows and working tables, under `dataset_aggregation.staging_root` |
-| Extra gem | None | `gem "sqlite3", "~> 2.0"` |
-| `ubi_data_loader.batch_size` default | `100` | `10000` |
+Use `ruby` while the whole pull fits in the memory of the pipeline host. Use `sqlite` when it does not fit. The table compares what each engine holds.
 
-Use `ruby` while the pull fits in the pipeline host's RAM. Switch to `sqlite` when it no longer fits.
+| What is held | `ruby` (default) | `sqlite` |
+|---|---|---|
+| Memory while downloading | Every fetched event and query record | One OpenSearch page and the set of query ids seen so far |
+| Memory after aggregating | The aggregated rows | The aggregated rows, which load into memory for `DatasetFinalizer` |
+| Disk | No working files | The database holds every downloaded cascade-action event, and one row for each document that a query record lists in its hit ids and gives a non-empty score hash. It also holds the working tables. Large sorts write temporary files to the same folder. |
+| Extra gem | None | [`sqlite3`](https://rubygems.org/gems/sqlite3), at `~> 2.0` |
+
+The `sqlite` engine keeps the raw events and the per-search rows out of memory, but not the final dataset. It logs `Sqlite aggregation stage <name>: <seconds>s` after each statement it runs, with the seconds rounded to 2 decimals. The last statement of the template, `aggregate_select`, only reads the rows back and logs no line.
 
 ## Set the engine
 
-Set `dataset_builder.aggregation_engine`, which defaults to `ruby`, to `sqlite`, and add `gem "sqlite3", "~> 2.0"` to the host app's Gemfile. Any other value raises `Ltr::ConfigurationError` at config load. A missing gem raises `Ltr::MissingDependencyError` when the run starts. [Config](config.md#dataset_aggregation) has the defaults for the keys below.
+Set `dataset_builder.aggregation_engine: sqlite` and add `gem "sqlite3", "~> 2.0"` to the Gemfile of the host app. A missing gem raises `Ltr::MissingDependencyError` when the run starts. [Config](config.md#dataset_aggregation) has the full table of keys. The table lists the keys that change the engine.
 
-| Key | Effect on the `sqlite` engine |
-|---|---|
-| `dataset_aggregation.staging_root` | The folder where each run makes its `ltr-aggregation-*` scratch folder for the database. Blank uses the system temp folder. Point it at a volume with room for the download. |
-| `dataset_aggregation.sqlite.cache_size_mb`, `dataset_aggregation.sqlite.page_size` | SQLite's cache, `256` MB, and page size, `8192` bytes. The cache adds to the engine's memory. |
-| `ubi_data_loader.batch_size` | The OpenSearch page size, the rows per insert transaction, and the query ids per queries request. |
-
-Both engines request the same `_source` fields, and no config key changes them. Queries: the query id field, `user_query`, `query_attributes`, `timestamp`, the hit ids field and each `additional_qid_fields` name. Events: the query id field, `action_name` and `event_attributes`.
-
-When `ubi_queries` holds two records with one `query_id`, both engines keep only the first one the search returns, which is the newest. That record wins even when it is then skipped for having no hit ids. The older record is not used, and it counts as a repeat. The `sqlite` engine logs `Skipped <n> ubi_queries record(s) repeating an already-staged query_id`. The `ruby` engine logs `Skipped <n> ubi_queries record(s) repeating an already-seen query_id`.
-
-Both engines skip a query record whose hit ids are missing or empty. Both log one line, `Skipped <n> ubi_queries record(s) with no <hit_ids_field> (first: <query_id>, ...)`, that names the first 10 query ids. When every record lacks hit ids, both raise `ArgumentError`.
-
-The doc id check counts only the cascade-action events each engine loaded. When none of them has `event_attributes.<doc_id_field>`, both engines raise `ArgumentError` with the field name.
-
-## Checking the column names from config
-
-Each `additional_qid_fields` name and each cascade action's `<action>_count` column becomes a column name. The check runs before the download. The table lists each rule and an example name that breaks it.
-
-| Rule | Names it applies to | Example that raises |
+| Key | Default | What it does |
 |---|---|---|
-| Matches `[a-z_][a-z0-9_]*` | Each `additional_qid_fields` name and each `<action>_count` column | `Market`, `add-to-cart_count` |
-| Is not a reserved name (the error lists them) | Each `additional_qid_fields` name and each `<action>_count` column | `qid`, `doc_id`, `rn`, `events` |
-| Is a string | Each `additional_qid_fields` name | `7`, `:market` |
-| Is not listed twice | Each `additional_qid_fields` name | `market`, listed two times |
-| Does not equal an `<action>_count` column | Each `additional_qid_fields` name | `view_count`, when `view` is a cascade action |
+| `dataset_builder.aggregation_engine` | `ruby` | Picks the engine. A value other than `ruby` or `sqlite` raises `Ltr::ConfigurationError` when the config loads. |
+| `dataset_aggregation.staging_root` | Blank, which uses the system temp folder | The folder where each `sqlite` run makes its staging folder. A relative path is joined to `Ltr.config.root`. Point it at a volume with room for the download. |
+| `dataset_aggregation.sqlite.cache_size_mb` | `256` | The SQLite cache size in megabytes. The cache adds to the memory of the `sqlite` engine. |
+| `dataset_aggregation.sqlite.page_size` | `8192` | The SQLite page size in bytes. |
+| `ubi_data_loader.batch_size` | `100` on `ruby` and `10000` on `sqlite`, when the key is missing. The shipped config sets `10000`. | The size of one OpenSearch page, and the number of query ids in one request for queries. On `sqlite`, one insert transaction holds one page. |
 
-A name that breaks a rule raises `Ltr::ConfigurationError` that names the setting. The bare action name is not checked, so an action named `qid` is fine. The SQL double-quotes each config-derived column, so an SQL keyword such as `order` is a usable name.
+Both engines request the same `_source` fields from OpenSearch. The table lists them. No other config key adds or removes a field.
 
-Both engines compare values as text. A query id matches an event's query id when their text is the same, so an Integer `7` in one index joins the String `"7"` in the other. The `additional_qid_fields` values `1` and `"1"` are one value, so those queries share a `qid`.
-
-A document score is kept when it is a number, text or a boolean. A `true` score becomes 1 and a `false` score becomes 0, the same numbers a host sends to serving. So a `true` `bm25_*` score counts in `bm25_fields_matched` and a `false` one does not. A `nil`, hash or array score is left out, so it makes no column and does not count in `bm25_fields_matched`. Text scores stay as features, which one-hot encoding turns into columns.
-
-## What both engines give
-
-With the same config and data, both engines produce the same rows, the same `qid` numbers and the same labels. They also keep the same negatives under `dataset_builder.negative_downsample_ratio`. Both engines give string doc ids, even when the event attribute holds a number.
-
-With `dataset_builder.negative_downsample_ratio` set, both engines rank each negative with `Ltr::DatasetAggregation::NegativeRank`. The `ruby` engine calls it in Ruby. The `sqlite` engine registers the same function as `ltr_negative_rank`. Each group keeps the negatives with the lowest rank.
-
-## When a `sqlite` run fails
-
-A failure at any point deletes the run's folder and its database, then raises the original error. Ctrl-C deletes them too. The engine has no retry or resume, and keeps nothing for inspection. Fix the cause and rerun the pipeline.
-
-Before deleting the folder, the engine logs one error line that starts `Sqlite aggregation failed --`. It then lists the `phase`, the `error`, the row `counts` per table, the `database` size and the `deleted` path. `phase` is `download`, `aggregation`, `aggregate_load` or `finalize`. When an SQL statement failed, the line ends with that statement.
-
-| Error | What to do |
-|---|---|
-| `Ltr::MissingDependencyError` | Add `gem "sqlite3", "~> 2.0"` to the Gemfile. |
-| `Ltr::ConfigurationError: dataset_builder.conversion_rate_targets must be a non-empty array` | Add a rate target that names an action. |
-| `ArgumentError: UBI events cannot be empty` or `UBI queries cannot be empty` | Check the rate targets' action names against the events index, then the date range. |
-| `ArgumentError: No ubi_queries record has <field>. Check dataset_builder.hit_ids_field.` | Set `dataset_builder.hit_ids_field` to the field with the page's ordered hit ids. |
-| `ArgumentError: None of the <n> events has event_attributes.<field>.` | Set `dataset_builder.doc_id_field` to the event attribute that holds the doc id. |
-| `SQLite3::FullException`, or `Ltr::SqliteError` with `database or disk is full` | Point `staging_root` at a larger volume, or shorten the date range. |
-| `Ltr::SqliteError: Sqlite aggregation failed at stage <name>` | Read SQLite's message and the failing statement in the log line. The stage is the `-- STATEMENT: <name>` block in `lib/ltr/dataset_aggregation/sql/aggregate.sqlite.sql.erb`. |
-
-## Memory and disk
-
-- **Memory.** While downloading, the `sqlite` engine holds one OpenSearch page and the set of query ids it has seen. The aggregated rows then load into memory for `DatasetFinalizer`, as on the `ruby` engine. So `sqlite` keeps the raw events and per-search rows out of RAM, but not the final dataset.
-- **Disk.** The database holds every downloaded cascade-action event, and one row per scored document that each search showed. It also holds the working tables. Large sorts write temporary files to the same folder.
-- **Time.** The log has one line for each SQL statement except the last one, `aggregate_select`, `Sqlite aggregation stage <name>: <seconds>s`.
+| Field | Queries | Events | Name comes from |
+|---|---|---|---|
+| Query id | yes | yes | `dataset_builder.query_id_field`, which defaults to `query_id` |
+| Hit ids | yes | no | `dataset_builder.hit_ids_field`, which defaults to `query_response_hit_ids` |
+| Each extra query group field | yes | no | `dataset_builder.additional_qid_fields`, which is empty by default |
+| `user_query` | yes | no | fixed |
+| `query_attributes` | yes | no | fixed |
+| `timestamp` | yes | no | fixed |
+| `action_name` | no | yes | fixed |
+| `event_attributes` | no | yes | fixed |

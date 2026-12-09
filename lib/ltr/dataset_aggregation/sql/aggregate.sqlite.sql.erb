@@ -74,11 +74,13 @@ CREATE INDEX idx_agg_examined ON agg_examined(<%= qid_key_list %>, doc_id);
 
 -- STATEMENT: collect_shadowed_scores
 -- Keeps the reserved feature names that any examined session logged, because agg_latest keeps one session's scores only.
+-- A null, object or array score is left out as a feature anyway, so renaming it would not help.
 CREATE TABLE agg_shadowed_scores AS
 SELECT DISTINCT j.key AS name
 FROM agg_examined e,
   json_each(CASE WHEN json_valid(e.scores_json) AND json_type(e.scores_json) = 'object' THEN e.scores_json ELSE '{}' END) j
-WHERE j.key IN (<%= reserved_feature_literals %>);
+WHERE j.key IN (<%= reserved_feature_literals %>)
+  AND j.type IN ('integer', 'real', 'text', 'true', 'false');
 
 -- STATEMENT: drop_staged_queries
 DROP TABLE staged_queries;

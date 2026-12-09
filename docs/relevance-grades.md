@@ -1,6 +1,6 @@
 # Relevance grades
 
-This page explains how the gem decides which documents count as relevant for mean average precision (`map`), mean reciprocal rank (`mrr`), `precision` and `recall`. These four metrics need a yes-or-no answer for each document, and a document is relevant when its label is at least the relevance grade. `ndcg` uses the labels as numbers and ignores the grade. After reading the page, you will be able to set the grade in the config and tell when two scores can be compared. [Metrics](metrics.md) has the formulas.
+This page explains how to choose the relevance grade that decides which documents count as relevant when the gem scores a model. It also explains how a percentile sets that grade from the data and what to consider when comparing scores across splits. [Metrics](metrics.md) explains which metrics use the grade.
 
 ## Glossary
 
@@ -8,73 +8,42 @@ This page explains how the gem decides which documents count as relevant for mea
 |---|---|
 | Data split | One of `train`, `val` and `test`. Every row for a `user_query` goes into the same split. |
 | `label` | The target value for training the model. |
-| Label transformer | The class in `label_transformer.class` that turns `raw_label` into `label`. |
-| Negative | A document with 0 impressions in every session of its query group. It is kept only when `dataset_builder.cascade_cutoff` is `false`. Its `raw_label` and `label` are 0. |
 | Relevance grade | The `label` at or above which a document counts as relevant for `map`, `mrr`, `precision` and `recall`. It comes from `evaluation.min_relevance_grade`, or from `evaluation.min_relevance_percentile`. `ndcg` does not use it. |
-| Shipped | The value in `lib/ltr/configuration/example_config.yml`. It can differ from the value the code uses when the key is missing. |
 
 The full list is in the [glossary](glossary.md).
 
 ## Setting the grade
 
-Two config keys set the grade, and the table gives the rule for each one.
+The table shows how to set a fixed grade or a relevance percentile, which the gem uses to choose a grade from the labels of the split it scores.
 
-| Key | Default | Shipped value | Rule |
+| Config key | Default | Example config | Rule |
 |---|---|---|---|
-| `evaluation.min_relevance_grade` | None | Not set | A fixed label value. A document is relevant when its label is at least this value. |
-| `evaluation.min_relevance_percentile` | None | `60` | A number above 0 and below 100, which the gem turns into a grade from the labels of the split it scores. Any other value raises `Ltr::ConfigurationError` when the config loads. |
+| `evaluation.min_relevance_grade` | Unset | Unset | Set a fixed label value for the grade. It takes precedence over the percentile. |
+| `evaluation.min_relevance_percentile` | Unset | `60` percent | Set a number above 0 and below 100 percent. A value outside that range or a non-numeric value raises `Ltr::ConfigurationError` when the config loads, even if a fixed grade is set. |
 
-The table shows which grade the gem uses for each mix of the two keys.
+Set at least one key. Scoring raises `ArgumentError` when neither has a value, even if the chosen metric does not use the grade. [Label transformers](label-transformers.md) explains how labels are made.
 
-| Keys set | Grade the gem uses |
-|---|---|
-| Both keys | `evaluation.min_relevance_grade` |
-| Only `evaluation.min_relevance_percentile` | A grade worked out from the labels of the scored split, as the next section shows |
-| Neither key | None. Scoring raises `ArgumentError`. `ltr:optimize` raises it too, even when `optimization.metric_to_optimize` is an `ndcg` metric. |
-| Code that calls `Ltr::Metrics::MetricScores` directly | The `min_relevance_grade:` argument, which defaults to 1 |
+## Choosing a grade from a percentile
 
-A percentile suits labels whose scale can change. The shipped label transformer, `Ltr::DatasetAggregation::SqrtLabelTransformer`, gives labels that are continuous decimals. Their scale depends on `dataset_builder.conversion_rate_targets` and on the [label transformer](label-transformers.md), so a fixed grade such as 0.5 marks a different share of documents as relevant after either one changes. A percentile picks the grade from the labels themselves, so the relevant share stays tied to the share it asks for.
+The gem looks at the labels of all documents in the scored split, across all queries. `evaluation.min_relevance_percentile` limits how many of those documents can count as relevant. With a percentile of `60`, at most 40% of them can be relevant. In general, the limit is `100 - min_relevance_percentile` percent.
 
-## How a percentile becomes a grade
+The gem picks the grade in three steps:
 
-The gem takes the labels of every document in the scored split, across all queries. With `dataset_builder.cascade_cutoff: false`, these include the label-0 negatives. The percentile $`p`$ is `evaluation.min_relevance_percentile`. The gem checks each distinct label value from lowest to highest, and the grade is the first value whose share of labels at or above it is at most $`(100 - p) / 100`$.
+1. It goes through the label values from lowest to highest.
+2. For each value, it works out the share of documents whose label is that value or higher.
+3. The grade is the first value whose share is within the limit.
 
-```math
-\mathrm{grade} = \min \left\{ v : s(v) \le \frac{100 - p}{100} \right\}
-\qquad
-s(v) = \frac{\text{number of labels} \ge v}{N}
-```
+If no value is within the limit, the grade is the highest label value. This happens when too many documents share the highest label. Every document with that label still counts as relevant, so the share of relevant documents is above the limit.
 
-- $`v`$ is one distinct label value in the split.
-- $`s(v)`$ is the share of the split's labels that are at or above $`v`$.
-- $`N`$ is the number of documents in the split.
-- $`p`$ is `evaluation.min_relevance_percentile`.
+In this made-up example, `evaluation.min_relevance_percentile` is `60`, so the limit is 40%.
 
-The grade is the lowest label that marks no more than the requested share of documents as relevant. With the shipped `60`, the requested share is $`(100 - 60) / 100 = 0.40`$, so at most 40% of the documents count as relevant.
+| Labels in the split | Grade | Relevant documents |
+|---|---|---|
+| `0.0, 0.0, 0.1, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2` | `0.5` | 4 of 10 documents (40%) |
+| `0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9` | `0.9` | 5 of 10 documents (50%) |
 
-In the example below, a split has ten made-up labels: three at 0.0, one at 0.1, three at 0.3, then 0.5, 0.7 and 0.9. The table checks each label value in turn with the shipped percentile of 60, and stops at the first value that fits.
+The gem logs the chosen grade and the share of relevant documents for each scored split.
 
-| Label value | Documents at or above | Share at or above | At most 0.40? |
-|---|---|---|---|
-| 0.0 | 10 | 1.00 | No |
-| 0.1 | 7 | 0.70 | No |
-| 0.3 | 6 | 0.60 | No |
-| 0.5 | 3 | 0.30 | Yes, so the grade is 0.5 |
+## Comparing scores across splits
 
-A share of 0.40 of ten documents is 4 documents. Equal labels always fall on the same side of the grade, and the fourth-highest label, 0.3, ties with two others. So no grade makes exactly 4 of these documents relevant. The grade can't be 0.3, because 60% of the labels are at or above 0.3. So the grade is 0.5, and only 30% of the documents count as relevant.
-
-The relevant share stays at or below the requested share in every case but one. When the highest label alone covers more than the requested share, no value fits, and the grade is the highest label. For example, with five made-up labels at 0.0 and five at 0.9, the grade is 0.9 and 50% of the documents count as relevant.
-
-The gem logs each grade it picks in a line such as `Resolved min_relevance_percentile 60 to a label threshold of 0.5 (30.0% of 10 test documents relevant)`.
-
-## Which split sets the grade
-
-The gem works out the grade once for each scored split, from all the queries in it, and not once for each query. The table lists the split that sets the grade for each run. [Data splits](data-splits.md#which-split-each-stage-reads) lists the split each stage reads.
-
-| Run | Split that sets the grade |
-|---|---|
-| The metrics that `ltr:train` reports | `evaluation.split` |
-| The extra scores that `ltr:train` logs for `optimization.split`, when it differs from `evaluation.split` | `optimization.split` |
-| Every `ltr:optimize` trial | `optimization.split` |
-
-Each split gets its own grade, so the same label can count as relevant in one split and not in another. So don't compare `map`, `mrr`, `precision` or `recall` between two splits, such as validation against test. A fixed `evaluation.min_relevance_grade` is the same in every split, and `ndcg` ignores the grade, so those scores can be compared.
+A percentile can give each split a different grade because the gem chooses it from that split's labels. The same label can therefore count as relevant in one split and not in another. Check the logged grades before comparing scores across splits. Set `evaluation.min_relevance_grade` when the same fixed threshold is needed across splits. [Data splits](data-splits.md#which-split-each-stage-reads) explains which split each stage scores.

@@ -50,12 +50,6 @@ RSpec.describe Ltr::DatasetAggregation::LabelTransformer do
         end.to raise_error(ArgumentError, "Aggregated data must be a RowStore")
       end
 
-      it "raises when aggregated_data is empty" do
-        expect do
-          Ltr::DatasetAggregation::LabelTransformer.call(Ltr::Data::RowStore.new, config: config)
-        end.to raise_error(ArgumentError, /Aggregated data cannot be empty/)
-      end
-
       it "raises when the RowStore has no :raw_label column" do
         expect do
           Ltr::DatasetAggregation::LabelTransformer.call(Ltr::Data::RowStore.from_rows([{ other: 1 }]), config: config)

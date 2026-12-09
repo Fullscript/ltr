@@ -1,82 +1,85 @@
 # Rake tasks
 
-Use these tasks to run the pipelines by hand or on a schedule.
+This page explains how to load and run the gem's [Rake](https://github.com/ruby/rake) tasks with a pipeline config.
 
-| Task | Runs |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| `ltr:aggregate` | the dataset aggregation pipeline |
-| `ltr:optimize` | feature selection and the hyperparameter search. See [Optimization](optimization.md) |
-| `ltr:train` | the training pipeline, then the SageMaker deploy when its gate passes, and the local deploy when `deploy.local` is `true` and the same minimum is met |
+| Feature | A named number that describes one candidate, such as `bm25_name` or `purchase_count`. For each candidate, the model reads one value for each feature it uses. |
+| Host app | The app that runs the search in OpenSearch, logs it to UBI and calls the gem to rerank the results. |
+| Hyperparameter | A training setting that the model does not learn from the data, such as `max_depth` or `learning_rate`. The config keeps them under `model.hyperparameters`. `ltr:optimize` searches for better values. |
+| Pipeline | One of the three entry points: dataset, optimize and modelling. None of them calls another. |
 
 ## Run the tasks in order
 
-Run `ltr:aggregate`, then `ltr:optimize`, then `ltr:train`. Each task reads what the one before it wrote. See [How it works](../README.md#how-it-works).
+Run `ltr:aggregate`, then `ltr:optimize`, then `ltr:train`.
 
-`ltr:train` does not run `ltr:optimize`. `ltr:optimize` writes the chosen features and hyperparameters into the config file. If you run `ltr:train` first, it trains on what the config lists now. That is `search_time_features`, the features `feature_engineering` derives from them, `feature_store.features`, and `model.hyperparameters`. Those are your starting values, not the chosen ones. The model still trains, but it may use more features than the optimizer would keep.
+| Task | Action |
+|---|---|
+| `ltr:aggregate` | Builds and saves the dataset. |
+| `ltr:optimize` | Reads the dataset and chooses features and hyperparameters. See [Optimization](optimization.md). |
+| `ltr:train` | Reads the dataset, trains and evaluates the model, then deploys it when the configured conditions are met. See [Deploy](config.md#deploy). |
 
-If the config already has `optimized_features` from an earlier `ltr:optimize` run, `ltr:train` uses that earlier list instead. It is not your starting values.
-
-When `ssm.enabled` is `true`, `ltr:train` reads the features and hyperparameters from SSM, not from the config file. On a fresh setup nothing is in SSM until `ltr:optimize` has written it. So `ltr:train` fails with `Aws::SSM::Errors::ParameterNotFound`.
+[Features](features.md#which-features-the-model-reads) explains which feature list training reads.
 
 ## Load the tasks
 
-Load the task file from the host app's `Rakefile` or from a `lib/tasks/*.rake` file. `load` searches `$LOAD_PATH`, so you don't need the gem's path:
+For a Rails host app, create `lib/tasks/ltr.rake` with this line:
 
 ```ruby
 load "ltr/tasks/ltr.rake"
 ```
 
-When the Rakefile defines an `:environment` task, as Rails does, each task runs it first. So in a Rails app the host's initializers and enrichers are loaded before the pipeline starts.
+Rails loads every `lib/tasks/*.rake` file when you run `rake`. Bundler has already required the gem.
+
+For a plain Ruby host app without Rails, add these lines to its `Rakefile`:
+
+```ruby
+require "bundler/setup"
+require "ltr"
+load "ltr/tasks/ltr.rake"
+```
+
+Run `bundle exec rake -T ltr` to list the three tasks. This checks that the tasks are loaded, not that the gem is loaded.
+
+Before it runs, each task runs the host app's `:environment` rake task, if the app has one. Rails apps have one. It loads the Rails app, including the files in `config/initializers/`. So any enricher that an initializer registers is ready before the task starts. A plain Ruby app has no `:environment` task, so the task skips this step.
 
 ## Pass the config paths
 
-Each task takes two arguments, `base_config` and `override_config`. The environment variable `LTR_CONFIG` can also hold the base path.
+Pass the base config path and an optional override path as task arguments: `ltr:train[base_path,override_path]`. The `LTR_CONFIG` environment variable can hold the base path. [Config](config.md#how-a-config-file-is-loaded) explains how the files are merged.
+
+`LTR_CONFIG` is used only when you pass fewer than two arguments. A blank argument or blank `LTR_CONFIG` counts as not given. The paths below are made up. These commands assume `LTR_CONFIG` is not set unless the command sets it.
+
+| Command | Base config | Override config |
+|---|---|---|
+| `bundle exec rake "ltr:train[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"` | `config/ltr/catalog/base.yml` | `config/ltr/catalog/us_east.yml` |
+| `bundle exec rake "ltr:train[config/ltr/catalog/base.yml]"` | `config/ltr/catalog/base.yml` | None |
+| `LTR_CONFIG=config/ltr/catalog/base.yml bundle exec rake "ltr:train[config/ltr/catalog/us_east.yml]"` | `config/ltr/catalog/base.yml` | `config/ltr/catalog/us_east.yml` |
+| `LTR_CONFIG=config/ltr/catalog/base.yml bundle exec rake "ltr:train"` | `config/ltr/catalog/base.yml` | None |
+| `bundle exec rake "ltr:train"` | Raises `ArgumentError` | None |
+
+Use a shared base for two overrides:
 
 ```bash
-# one config
-bin/rails "ltr:train[config/ltr/catalog.yml]"
-# one config, from the env
-LTR_CONFIG=config/ltr/catalog.yml bin/rails ltr:train
-# env base + override
-LTR_CONFIG=config/ltr/base.yml bin/rails "ltr:train[config/ltr/catalog.yml]"
-# base + override
-bin/rails "ltr:train[config/ltr/base.yml,config/ltr/catalog.yml]"
+bundle exec rake "ltr:aggregate[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"
+bundle exec rake "ltr:aggregate[config/ltr/catalog/base.yml,config/ltr/catalog/us_west.yml]"
 ```
 
-| Arguments | `LTR_CONFIG` | Base | Override |
-|---|---|---|---|
-| one | unset | the argument | none |
-| none | set | `LTR_CONFIG` | none |
-| one | set | `LTR_CONFIG` | the argument |
-| two | ignored | first argument | second argument |
-| none | unset | raises `ArgumentError` | |
+Run all three tasks for one model:
 
-A blank argument counts as absent. When `LTR_CONFIG` is set, a single argument becomes the override, so unset `LTR_CONFIG` to run on one file.
+```bash
+bundle exec rake "ltr:aggregate[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"
+bundle exec rake "ltr:optimize[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"
+bundle exec rake "ltr:train[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"
+```
 
-A relative path is joined to `Ltr.config.root`, which defaults to the current directory. The gem's own `example_config.yml` is never loaded unless you pass its path.
+A Kubernetes cron job can pass both paths in `args`:
 
-A config with no override has to be complete on its own. An override is deep-merged over the base. See [How a file is loaded](config.md#how-a-file-is-loaded).
+```yaml
+- name: ltr-aggregate-us-east
+  schedule: 0 6 * * *
+  args: [bundle, exec, rake, "ltr:aggregate[config/ltr/catalog/base.yml,config/ltr/catalog/us_east.yml]"]
+```
 
-`ltr:optimize` rewrites the override file when there is one, else the base file. [What gets written back](optimization.md#what-gets-written-back) lists the sections it rewrites.
-
-## What each task logs
-
-Each task logs through `Ltr.config.logger`. See [Host integration](host-integration.md) for its default. The task's own lines start with the task name, such as `ltr:train`. The pipeline's progress lines between them have no prefix. The first task line names the base and override config paths. After the run, each task logs a summary:
-
-| Task | Summary lines |
-|---|---|
-| `ltr:aggregate` | the row count and the dataset path |
-| `ltr:optimize` | the chosen search-time features, the chosen feature-store features and the hyperparameters |
-| `ltr:train` | the evaluation metrics, then the outcome and reason of the SageMaker deploy and of the local deploy |
-
-## When a task fails
-
-A task exits non-zero when the pipeline raises. It also fails before the pipeline starts in this case:
-
-| Cause | Error |
-|---|---|
-| No config path is given | `ArgumentError` |
-
-A config that fails to load also stops the task. See [How a file is loaded](config.md#how-a-file-is-loaded) and [Errors](errors.md).
-
-For a full schedule on AWS, see [Retrain on a schedule](run-on-aws.md#retrain-on-a-schedule). The tasks call `Ltr::PipelineTask`, which is internal. See [Internal](public-api.md#internal).
+A relative path starts at `Ltr.config.root`, which defaults to the current directory. `ltr:optimize` writes its chosen values to the override file when present, or the base file otherwise.

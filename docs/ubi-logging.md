@@ -20,7 +20,7 @@ This page shows how a host app logs each search with `Ltr::Ubi.query` and each u
 
 ## Before you log
 
-`Ltr::Ubi.query` and `Ltr::Ubi.event` take the model's `Ltr::ConfigLoader` as `config:` on each call. The loader's `dataset_builder` settings name keys in each document, and the model's pipeline reads those keys back by the same names. A host with more than one model must pass the loader of the model that will train on those searches, which [Host integration](host-integration.md#build-the-loader-for-ltrubi) shows how to build. Neither method writes to OpenSearch. Each returns a Hash that you index with your own client. [Required field types](ubi-documents.md#required-field-types) names the index for each document and shows how to create the indices. Both methods are part of the [public API](public-api.md#ubi-logging).
+`Ltr::Ubi.query` and `Ltr::Ubi.event` take the model's `Ltr::ConfigLoader` as `config:` on each call. The loader's `dataset_builder` settings name keys in each document, and the model's pipeline reads those keys back by the same names. A host with more than one model must pass the loader of the model that will train on those searches, which [Host integration](host-integration.md#build-the-loader-for-ltrubi) shows how to build. Neither method writes to OpenSearch. Each returns a Hash that you index with your own client. [Required field types](ubi-documents.md#required-field-types) names the index for each document and shows how to create the indices.
 
 ## Log a search and an action
 

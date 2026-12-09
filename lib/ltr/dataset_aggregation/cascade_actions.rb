@@ -21,22 +21,17 @@ module Ltr::DatasetAggregation::CascadeActions
       strip_count_suffix(default_denominator)
     end
 
-    # Returns one warning per numerator or denominator column whose action is not in `present_actions`.
+    # Returns one warning per distinct numerator or denominator column whose action is not in `present_actions`.
     # The impression action is never reported.
     def absent_column_warnings(rate_targets, present_actions)
       rate_targets.flat_map do |rate|
-        [rate["numerator"], rate["denominator"]].compact.filter_map do |column|
+        [rate["numerator"], rate["denominator"]].compact.uniq.filter_map do |column|
           action = strip_count_suffix(column)
           next if action == default_action || present_actions.include?(action)
 
-          missing_column_warning(rate["name"], column)
+          "conversion_rate_targets['#{rate["name"]}']: no row has a positive #{column}"
         end
       end
-    end
-
-    # Returns the warning for a rate target column the dataset does not have.
-    def missing_column_warning(rate_name, column)
-      "conversion_rate_targets['#{rate_name}']: column '#{column}' not found, defaulting to 0"
     end
 
     # Returns the warning for UBI scores that the gem left out because their names are columns it writes itself.
