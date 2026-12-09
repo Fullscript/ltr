@@ -2,8 +2,9 @@
 
 ## [Unreleased]
 
+- **Breaking:** Aggregation now raises `Ltr::InvalidDatasetError` when it finds no data. It used to raise `ArgumentError`. A host that rescues `ArgumentError` must rescue `Ltr::InvalidDatasetError` instead. Both engines now log the same aggregation warnings.
+- Both aggregation engines now write the dataset CSV columns in one fixed order. Added `Ltr::Data::RowStore#reorder_columns`.
 - Serving accepts a boolean feature value as 1 or 0, the same as training.
-- First public release.
 - Rewrote `docs/inference.md` for readability. A new diagram shows how both backends score a request, and a worked example scores three items. Tables show how `Ltr::Inference::Base.call` picks a backend and where each feature value comes from. A glossary table defines the terms the page uses. A formula gives the longest wait for a timed-out SageMaker call, which is 3 seconds with the defaults. The page now also covers the `ArgumentError` for an unknown backend type and the AWS SDK retries on a timed-out call. The `Failures` section is now `Timeouts, retries and fallback`, and the links to it in `docs/errors.md` and `docs/run-on-aws.md` use the new anchor. Docs only. No behaviour change.
 - Rewrote `ARCHITECTURE.md` for readability, with a diagram of how the pipelines pass data, and a diagram before a step table in the dataset, optimize, modelling and inference sections. The dataset steps are numbered. Tables list the entry points, the shared classes, the two inference backends and the external systems. It now covers `Ltr::PipelineTask`, `Ltr::OptionalDependency`, the `.serving.json` file that `ltr:aggregate` writes and deploy reads, and which classes read and write S3 and SSM. A glossary table at the top defines the terms the page uses, in the wording of `docs/glossary.md`. It also corrects two claims. The feature store is built inside `SagemakerDeployer` before packaging, not after the deploy. The `DatasetBuilder` steps do not use `Ltr::Callable`. Docs only. No behaviour change.
 - Deleted `docs/model-files.md`. The serving file is described in `docs/features.md`, and the `model.tar.gz` file tree lives in `docs/run-on-aws.md` under `Train and deploy`. `docs/host-run-pipelines.md` gets a glossary table and no longer lists the feature store among the S3 objects. Docs only. No behaviour change.
@@ -25,3 +26,7 @@
 - Cut `docs/run-locally.md` to the steps needed to rerank one search on a laptop. Removed timing details, internal explanations, the stored-feature table, extra next steps, some expected output and the Troubleshooting section. Docs only. No behaviour change.
 - Rewrote the root `README.md` to follow `docs/AGENTS.md` and checked its claims against the code. Shortened the Installation, How it works and Quick start sections. Docs only. No behaviour change.
 - Rewrote the overview of each `lib/ltr/` README and clarified its file descriptions. Corrected the dataset splits and split fallback, label transformer default, inference backend selection, deploy metric validation, deployment threshold and optional feature store descriptions. Docs only. No behaviour change.
+
+## [0.1.0] - 2026-12-02
+
+- First public release.
