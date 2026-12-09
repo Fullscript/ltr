@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- CI now builds the API docs with `bundle exec rake yard` on the full bundle.
+
 ## [0.2.0] - 2026-12-09
 
 - **Breaking:** Aggregation now raises `Ltr::InvalidDatasetError` when it finds no data. It used to raise `ArgumentError`. A host that rescues `ArgumentError` must rescue `Ltr::InvalidDatasetError` instead. Both engines now log the same aggregation warnings.
