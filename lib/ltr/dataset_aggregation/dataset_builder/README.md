@@ -1,6 +1,6 @@
 # `lib/ltr/dataset_aggregation/dataset_builder`
 
-The internals of `Ltr::DatasetAggregation::DatasetBuilder`: the shared `Context` value object that carries configuration and mutable state between build steps, and the ordered `steps/` that transform raw UBI data into a labelled train/test dataset. Everything here lives in the `Ltr::DatasetAggregation::DatasetBuilder::` namespace.
+This directory holds the dataset builder's shared state and steps. It takes User Behavior Insights (UBI) queries and events and produces labelled rows. Each row is assigned to one of the `train`, `val` and `test` splits. Call `Ltr::DatasetAggregation::DatasetBuilder.call` to run the builder. The classes live in the `Ltr::DatasetAggregation::DatasetBuilder::` namespace.
 
 ## Subfolders
 
@@ -12,4 +12,4 @@ The internals of `Ltr::DatasetAggregation::DatasetBuilder`: the shared `Context`
 
 | File | Purpose |
 |---|---|
-| `context.rb` | Value object holding configuration (id fields, split ratio, seed, etc.) and mutable state such as accumulated feature names, shared across every build step. |
+| `context.rb` | Holds config settings and shared state for the build steps. |

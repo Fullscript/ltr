@@ -12,6 +12,14 @@ RSpec.describe Ltr::DatasetAggregation::IdentityLabelTransformer do
   end
 
   describe ".call" do
+    it "accepts an empty RowStore that has a raw_label column" do
+      empty_data = Ltr::Data::RowStore.new.tap { |store| store.add_column(:raw_label) }
+
+      result = Ltr::DatasetAggregation::IdentityLabelTransformer.call(empty_data, config: config)
+
+      expect(result).to be_empty
+    end
+
     it "copies raw_label to label without transformation" do
       aggregated_data = [
         { raw_label: 100.5, product_id: "p1" },

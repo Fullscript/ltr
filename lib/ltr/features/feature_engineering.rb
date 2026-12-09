@@ -99,6 +99,15 @@ class Ltr::Features::FeatureEngineering
       engineering_map
     end
 
+    # `case` compares with the literal as receiver, so a custom `==` cannot pass as a boolean.
+    def request_float(value)
+      case value
+      when true then 1.0
+      when false then 0.0
+      else Float(value)
+      end
+    end
+
     private
 
       def engineer_by_qid(row_store, engineerable_features, methods)
@@ -175,7 +184,7 @@ class Ltr::Features::FeatureEngineering
       def extract_scores(field_lookups, feature_name)
         field_lookups.map do |lookup|
           value = lookup[feature_name]
-          Ltr::Features::Float32Range.clamp(Float(value)) unless value.nil?
+          Ltr::Features::Float32Range.clamp(request_float(value)) unless value.nil?
         end
       end
 

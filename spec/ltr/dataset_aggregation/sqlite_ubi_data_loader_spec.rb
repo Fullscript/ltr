@@ -237,7 +237,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteUbiDataLoader, :opensearch, :sqlit
       stage!
 
       expect(Ltr.config.logger).to have_received(:warn).with(/Skipped 1 ubi_queries record\(s\) with no query_response_hit_ids/)
-      expect(Ltr.config.logger).to have_received(:warn).with(/Skipped 1 ubi_queries record\(s\) repeating an already-staged query_id/)
+      expect(Ltr.config.logger).to have_received(:warn).with(/Skipped 1 ubi_queries record\(s\) repeating an already-seen query_id/)
       expect(rows("SELECT DISTINCT query_id FROM staged_queries").map(&:values).flatten).to contain_exactly("s2")
     end
 
@@ -350,13 +350,13 @@ RSpec.describe Ltr::DatasetAggregation::SqliteUbiDataLoader, :opensearch, :sqlit
       expect(rows("SELECT doc_id FROM staged_queries WHERE doc_id = 'prodZ'")).to be_empty
     end
 
-    it "counts it and warns that the most recent record was kept" do
+    it "counts it and warns that the newest record was kept" do
       allow(Ltr.config.logger).to receive(:warn)
 
       stage!
 
       expect(Ltr.config.logger).to have_received(:warn)
-        .with(/Skipped 1 ubi_queries record\(s\) repeating an already-staged query_id.*kept the most recent/)
+        .with("Skipped 1 ubi_queries record(s) repeating an already-seen query_id; kept the newest record for each")
     end
 
     context "when the duplicate arrives in a later page" do
@@ -368,7 +368,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteUbiDataLoader, :opensearch, :sqlit
         stage!
 
         expect(Ltr.config.logger).to have_received(:warn)
-          .with(/Skipped 1 ubi_queries record\(s\) repeating an already-staged query_id/).once
+          .with(/Skipped 1 ubi_queries record\(s\) repeating an already-seen query_id/).once
         expect(staging.db.get_first_value("SELECT count(*) FROM staged_queries WHERE query_id = 's1'")).to eq(2)
       end
     end

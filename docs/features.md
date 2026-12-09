@@ -40,11 +40,15 @@ config:
     wrappingWidth: 480
 ---
 flowchart LR
-    S["Host app runs a search,<br>OpenSearch scores each candidate"] -->|"logs the scores"| Q["UBI query record<br>query_attributes.scores"]
+    S["Host app runs a search,<br>OpenSearch scores each candidate"] -->|"logs the scores"| Q[("UBI query record<br>query_attributes.scores")]
     Q -->|"ltr:aggregate"| CSV[("Modelling CSV<br>one column per score")]
     CSV -->|"ltr:train"| M["Model"]
     S -->|"puts the same scores in"| R["Request fields for each candidate<br>in the host app's rerank request"]
     R -->|"sent to the model"| M
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+    class S external
 ```
 
 For training, the host logs the scores on the UBI query record, under `query_attributes.scores`, keyed by doc id. The dataset pipeline copies each score into a CSV column of the same name, except a score whose name the gem reserves (see [Reserved score names](ubi-documents.md#reserved-score-names)). When the same query and document appear in several sessions, the row keeps the scores from the newest session that examined the document.
@@ -106,13 +110,17 @@ config:
     wrappingWidth: 480
 ---
 flowchart TB
-    E["UBI events<br>such as views and purchases"] --> C["1. Count each action for each query group and document,<br>such as view_count and purchase_count"]
+    E[("UBI events<br>such as views and purchases")] --> C["1. Count each action for each query group and document,<br>such as view_count and purchase_count"]
     C --> T["2. For each document, add up its counts from the train rows only,<br>and write that total to every row of the document"]
     T --> R["3. Add the conversion ratios,<br>such as purchase_conversion =<br>purchase_count / view_count"]
     R --> X["4. Apply feature_transformations"]
     X --> CSV[("Modelling CSV")]
     H["Dataset enricher<br>columns from the host app"] --> CSV
     CSV -->|"deploy builds the store"| FS[("Feature store<br>built only when include_in_deployment is true<br>feature name, doc id, value")]
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+    class H external
 ```
 
 The steps in the diagram work like this:
@@ -157,7 +165,7 @@ The table shows the `view_count` and `purchase_conversion` values for four docum
 | C | 1 test row with 0 views | `nil` | 0 | no value | Its fallback `view_count` is 0, so the ratio has no fallback. |
 | D | none | none | no value | no value | It has no rows, so it has no fallback totals. |
 
-Training never saw documents like B and C, because they have no train rows. Their fallback values come from val and test queries only. By default those splits hold 30% of the queries and train holds 70%, so the values are on the small side of the train scale. No offline metric can check them, because the val and test rows carry the labels. The SageMaker deploy puts the store in the model package as `code/feature_store.json`. The local deploy, which `deploy.local: true` turns on, stores it in the model file as the XGBoost attribute `feature_store`. With any other value of `include_in_deployment`, neither deploy ships a store. [Model and feature store files](model-files.md#feature-store-json) describes the store.
+Training never saw documents like B and C, because they have no train rows. Their fallback values come from val and test queries only. By default those splits hold 30% of the queries and train holds 70%, so the values are on the small side of the train scale. No offline metric can check them, because the val and test rows carry the labels. The SageMaker deploy puts the store in the model package as `code/feature_store.json`. The local deploy, which `deploy.local: true` turns on, stores it in the model file as the XGBoost attribute `feature_store`. With any other value of `include_in_deployment`, neither deploy ships a store.
 
 For each candidate and each feature in the feature list, the SageMaker endpoint and the local reranker pick the value in this order:
 
@@ -181,7 +189,7 @@ Training then drops any name that is not a column of the modelling CSV, and logs
 
 `optimized_features` is the full list of features that `ltr:optimize` kept. `ltr:optimize` writes it to the config file, so you don't set it by hand. The same run rewrites `search_time_features` with the kept search-time and derived features, and `feature_store.features` with the kept feature-store features. When SSM is on, it also saves the list to SSM as `all_features`. [Optimization](optimization.md#what-gets-written-back) lists every key it rewrites.
 
-Once `optimized_features` is set, training uses it and not the other two lists. So an edit to `search_time_features` or `feature_store.features` does not reach training until `ltr:optimize` runs again. When SSM is off, the config loader logs a warning when `optimized_features` no longer matches those two lists. See [`optimized_features`](config.md#optimized_features) and [`ssm`](config.md#ssm).
+Once `optimized_features` is set, training uses it and not the other two lists. So an edit to `search_time_features` or `feature_store.features` does not reach training until `ltr:optimize` runs again. When SSM is off, the config loader logs a warning when `optimized_features` no longer matches those two lists. See [`optimized_features`](config.md#features) and [`ssm`](config.md#ssm).
 
 ## Feature transforms
 
@@ -191,7 +199,7 @@ Both inference backends repeat the transforms. `ltr:aggregate` saves the steps i
 
 A value read from the feature store is never transformed at inference. The store is built from the transformed modelling CSV, so its values are already on the training scale.
 
-Deploy raises `Ltr::ConfigurationError` when the `.serving.json` file is missing. Run `ltr:aggregate` again to write it. A model file without the `feature_transforms` attribute scores the request values as they are. [Dataset serving file](model-files.md#dataset-serving-file) describes the file.
+Deploy raises `Ltr::ConfigurationError` when the `.serving.json` file is missing. Run `ltr:aggregate` again to write it. A model file without the `feature_transforms` attribute scores the request values as they are.
 
 ## One-hot columns
 

@@ -268,28 +268,43 @@
       "expected_rows": [[1.0]]
     },
     {
-      "name": "a true value raises",
+      "name": "a true value scores as 1",
       "steps": [],
       "one_hot_columns": null,
       "features": ["view_count"],
       "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": true }] }],
-      "error": "Field view_count of item a is a boolean. Send a number."
+      "expected_rows": [[1.0]]
     },
     {
-      "name": "a false value raises",
+      "name": "a false value scores as 0",
       "steps": [],
       "one_hot_columns": null,
       "features": ["view_count"],
       "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": false }] }],
-      "error": "Field view_count of item a is a boolean. Send a number."
+      "expected_rows": [[0.0]]
     },
     {
-      "name": "a boolean in a field the model does not read raises",
+      "name": "a boolean in a field the model does not read is ignored",
       "steps": [],
       "one_hot_columns": null,
       "features": ["view_count"],
       "items": [{ "id": "a", "fields": [{ "name": "view_count", "value": 1 }, { "name": "in_stock", "value": true }] }],
-      "error": "Field in_stock of item a is a boolean. Send a number."
+      "expected_rows": [[1.0]]
+    },
+    {
+      "name": "boolean values are transformed like 1 and 0",
+      "one_hot_columns": ["brand_acme"],
+      "features": ["brand_acme"],
+      "items": [{ "id": "a", "fields": [{ "name": "brand_acme", "value": true }] }, { "id": "b", "fields": [{ "name": "brand_acme", "value": false }] }],
+      "expected_rows": [[1.0], [-1.0]]
+    },
+    {
+      "name": "boolean scores are ranked like 1 and 0",
+      "steps": [],
+      "one_hot_columns": null,
+      "features": ["bm25_name", "bm25_name_rank", "bm25_name_relative_score"],
+      "items": [{ "id": "a", "fields": [{ "name": "bm25_name", "value": true }] }, { "id": "b", "fields": [{ "name": "bm25_name", "value": false }] }],
+      "expected_rows": [[1.0, 1.0, 1.0], [0.0, -1.0, 0.0]]
     },
     {
       "name": "an empty request returns no items and builds no matrix",

@@ -8,6 +8,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
   let(:label_transformer) { "Ltr::DatasetAggregation::SqrtLabelTransformer" }
   let(:label_transformer_settings) { {} }
   let(:feature_transformations) { {} }
+  let(:conversion_rate_targets) { [{ "name" => "ctr", "numerator" => "view_count", "weight" => 1.0, "nu" => 10.0 }] }
   let(:config) do
     instance_double(
       Ltr::ConfigLoader,
@@ -18,7 +19,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
       query_id_field: "query_id",
       doc_id_field: "product_id",
       dataset_builder: {
-        "conversion_rate_targets" => [{ "name" => "ctr", "numerator" => "view_count", "weight" => 1.0, "nu" => 10.0 }],
+        "conversion_rate_targets" => conversion_rate_targets,
         "min_documents_per_query" => min_documents_per_query,
         "should_shuffle_data" => false,
         "split_ratios" => { "train" => 0.5, "val" => 0.0, "test" => 0.5 },
@@ -34,14 +35,14 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
 
   let(:real_rows) do
     [
-      { qid: 0, user_query: "shoes", product_id: "a", original_position: 1, impression_count: 3, view_count: 2, bm25_name: 0.9 },
-      { qid: 0, user_query: "shoes", product_id: "b", original_position: 2, impression_count: 3, view_count: 0, bm25_name: 0.5 },
-      { qid: 1, user_query: "hats", product_id: "c", original_position: 1, impression_count: 1, view_count: 1, bm25_name: 0.7 },
-      { qid: 1, user_query: "hats", product_id: "d", original_position: 2, impression_count: 1, view_count: 0, bm25_name: 0.2 },
+      { qid: 0, user_query: "shoes", product_id: "a", query_length_tokens: 1, original_position: 1, impression_count: 3, view_count: 2, bm25_name: 0.9, bm25_fields_matched: 1 },
+      { qid: 0, user_query: "shoes", product_id: "b", query_length_tokens: 1, original_position: 2, impression_count: 3, view_count: 0, bm25_name: 0.5, bm25_fields_matched: 1 },
+      { qid: 1, user_query: "hats", product_id: "c", query_length_tokens: 1, original_position: 1, impression_count: 1, view_count: 1, bm25_name: 0.7, bm25_fields_matched: 1 },
+      { qid: 1, user_query: "hats", product_id: "d", query_length_tokens: 1, original_position: 2, impression_count: 1, view_count: 0, bm25_name: 0.2, bm25_fields_matched: 1 },
     ]
   end
   let(:negative) do
-    { qid: 0, user_query: "shoes", product_id: "z", original_position: 9, impression_count: 0, view_count: 0, bm25_name: 0.1 }
+    { qid: 0, user_query: "shoes", product_id: "z", query_length_tokens: 1, original_position: 9, impression_count: 0, view_count: 0, bm25_name: 0.1, bm25_fields_matched: 1 }
   end
 
   def finalize(rows)
@@ -50,6 +51,83 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
 
   def labels_by_doc(dataset)
     dataset[:product_id].to_a.zip(dataset[:raw_label].to_a, dataset[:label].to_a).to_h { |doc, raw, label| [doc, [raw, label]] }
+  end
+
+  describe "the checks before labelling" do
+    before { allow(context.logger).to receive(:warn) }
+
+    it "raises the no-rows error for an empty store" do
+      expect { described_class.call(context, Ltr::Data::RowStore.new, debug_mode: true) }
+        .to raise_error(Ltr::InvalidDatasetError, /\AAggregation produced no rows: .*conversion_rate_targets.*dataset_builder\.query_id_field/)
+    end
+
+    it "warns once for a cascade action with no positive count" do
+      finalize(real_rows.map { |row| row.merge(view_count: 0) })
+
+      expect(context.logger).to have_received(:warn)
+        .with("conversion_rate_targets['ctr']: no row has a positive view_count").once
+      expect(context.logger).not_to have_received(:warn).with(/not found|defaulting/)
+    end
+
+    it "does not warn about a cascade action with a positive count in some row" do
+      finalize(real_rows)
+
+      expect(context.logger).not_to have_received(:warn).with(/no row has a positive/)
+    end
+
+    it "does not warn about impression_count" do
+      finalize(real_rows.map { |row| row.merge(view_count: 0) })
+
+      expect(context.logger).not_to have_received(:warn).with(/no row has a positive impression_count/)
+    end
+  end
+
+  describe "the column order" do
+    let(:min_documents_per_query) { 2 }
+    let(:conversion_rate_targets) do
+      [
+        { "name" => "ctr", "numerator" => "view_count", "weight" => 1.0, "nu" => 10.0 },
+        { "name" => "cvr", "numerator" => "purchase_count", "weight" => 1.0, "nu" => 10.0 },
+      ]
+    end
+    let(:rows) do
+      real_rows.map { |row| row.merge(purchase_count: 0, bm25_brand: 0.3, relevancy: 1.0).to_a.reverse.to_h }
+    end
+
+    it "puts the count columns in cascade_actions order after original_position" do
+      expect(finalize(rows).keys.first(8))
+        .to eq(%w[qid user_query product_id query_length_tokens original_position impression_count view_count purchase_count])
+    end
+
+    it "sorts the score columns by name" do
+      expect(finalize(rows).keys.slice(8, 3)).to eq(%w[bm25_brand bm25_name relevancy])
+    end
+
+    it "puts bm25_fields_matched after the scores and before the finalizer's own columns" do
+      expect(finalize(rows).keys.drop(11).first(2)).to eq(%w[bm25_fields_matched raw_label])
+    end
+
+    it "keeps impression_count after original_position in debug mode" do
+      keys = finalize(rows).keys
+
+      expect(keys.index("impression_count")).to eq(keys.index("original_position") + 1)
+    end
+
+    it "drops impression_count when debug mode is off" do
+      dataset = described_class.call(context, Ltr::Data::RowStore.from_rows(rows.map(&:dup)))
+
+      expect(dataset.keys).not_to include("impression_count")
+    end
+
+    it "raises when a fixed column is missing" do
+      expect { finalize(rows.map { |row| row.except(:query_length_tokens) }) }
+        .to raise_error(ArgumentError, /query_length_tokens/)
+    end
+
+    it "raises when impression_count is missing in debug mode" do
+      expect { finalize(rows.map { |row| row.except(:impression_count) }) }
+        .to raise_error(ArgumentError, /impression_count/)
+    end
   end
 
   it "labels a zero-impression negative 0 instead of the prior" do
@@ -77,7 +155,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
   context "when a middle query falls below min_documents_per_query" do
     let(:min_documents_per_query) { 2 }
     let(:lone_row) do
-      { qid: 1, user_query: "boots", product_id: "e", original_position: 1, impression_count: 1, view_count: 1, bm25_name: 0.3 }
+      { qid: 1, user_query: "boots", product_id: "e", query_length_tokens: 1, original_position: 1, impression_count: 1, view_count: 1, bm25_name: 0.3, bm25_fields_matched: 1 }
     end
 
     it "renumbers the kept queries from 1 with no gaps" do

@@ -17,12 +17,9 @@ class Ltr::DatasetAggregation::SqliteAggregator
   end
 
   # Runs the statements of the SQL template in order, except `aggregate_select`.
-  # Raises `ArgumentError` if no events or no queries are staged.
   # Raises `Ltr::SqliteError` if a statement fails.
   # Returns the `aggregate_select` statement as a string.
   def call
-    assert_staged_data!
-    warn_absent_cascade_actions!
     log_staged_counts
     report_orphan_events
 
@@ -47,30 +44,9 @@ class Ltr::DatasetAggregation::SqliteAggregator
       staging.db
     end
 
-    def assert_staged_data!
-      if count_of("staged_events").zero?
-        raise ArgumentError, "UBI events cannot be empty (no cascade-action events staged)"
-      end
-
-      if count_of("staged_queries").zero?
-        raise ArgumentError, "UBI queries cannot be empty (no query documents staged)"
-      end
-    end
-
-    def warn_absent_cascade_actions!
-      present_actions = staged_action_counts.select { |_action, count| count > 0 }.keys
-      Ltr::DatasetAggregation::CascadeActions.absent_column_warnings(context.conversion_rate_targets, present_actions)
-        .each { |message| logger.warn(message) }
-    end
-
     def warn_shadowed_scores!
       names = db.execute("SELECT name FROM agg_shadowed_scores").map { |row| row["name"] }
       logger.warn(Ltr::DatasetAggregation::CascadeActions.shadowed_scores_warning(names)) if names.any?
-    end
-
-    def staged_action_counts
-      db.execute("SELECT action_name, count(*) AS count FROM staged_events GROUP BY action_name")
-        .to_h { |row| [row["action_name"], row["count"]] }
     end
 
     def log_staged_counts

@@ -29,7 +29,7 @@ You need no cloud account. [docs/run-locally.md](docs/run-locally.md) shows how 
 ## What a pull request must include
 
 - Specs for each behaviour you add or change. A bug fix adds a spec that fails without the fix and passes with it.
-- A `CHANGELOG.md` entry under `## [Unreleased]`. If the change alters anything in [docs/public-api.md](docs/public-api.md), say that it is a breaking change.
+- A `CHANGELOG.md` entry under `## [Unreleased]`. Anything a page in `docs/` tells a host to call, set or override is public. Changing it is a breaking change. Say so in the entry. Anything no page in `docs/` mentions is internal.
 - Updates to the docs that cover the change, including `docs/index.md` when you add or remove a doc.
 
 ## Review and release

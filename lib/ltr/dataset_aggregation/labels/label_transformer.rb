@@ -20,7 +20,7 @@ class Ltr::DatasetAggregation::LabelTransformer
     @config = config
   end
 
-  # Checks that the data is a non-empty `Ltr::Data::RowStore` with a `raw_label` column, then calls `transform`.
+  # Checks that the data is an `Ltr::Data::RowStore` with a `raw_label` column, then calls `transform`.
   # Raises `ArgumentError` if a check fails.
   # Subclasses define `transform`, which sets the final `label` and returns the data.
   def call
@@ -34,7 +34,6 @@ class Ltr::DatasetAggregation::LabelTransformer
 
     def validate!
       raise ArgumentError, "Aggregated data must be a RowStore" unless aggregated_data.is_a?(Ltr::Data::RowStore)
-      raise ArgumentError, "Aggregated data cannot be empty" if aggregated_data.empty?
       raise ArgumentError, "RowStore must have a :raw_label column" unless aggregated_data.keys.include?(:raw_label)
     end
 

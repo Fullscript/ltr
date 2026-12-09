@@ -63,8 +63,6 @@ class Ltr::DatasetAggregation::DatasetBuilder
       raise ArgumentError, "UBI data must be a hash" unless ubi_data.is_a?(Hash)
       raise ArgumentError, "UBI data must contain :queries key" unless ubi_data.key?(:queries)
       raise ArgumentError, "UBI data must contain :events key" unless ubi_data.key?(:events)
-      raise ArgumentError, "UBI queries cannot be empty" if ubi_data[:queries].blank?
-      raise ArgumentError, "UBI events cannot be empty" if ubi_data[:events].blank?
       raise ArgumentError, "Query ID field must be a string" unless context.query_id_field.is_a?(String)
       raise ArgumentError, "Document ID field must be a string" unless context.doc_id_field.is_a?(String)
       unless context.conversion_rate_targets.is_a?(Array) && !context.conversion_rate_targets.empty?

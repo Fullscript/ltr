@@ -269,43 +269,6 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
     end
   end
 
-  describe "the absent cascade action warning" do
-    let(:conversion_rate_targets) do
-      super() + [{ "name" => "wishlist", "numerator" => "add_to_wishlist_count", "weight" => 1.0, "nu" => 1.0 }]
-    end
-
-    it "reissues LabelCreator's wording for an action no staged event carries" do
-      allow(Ltr.config.logger).to receive(:warn)
-
-      read_sql
-
-      expect(Ltr.config.logger).to have_received(:warn)
-        .with("conversion_rate_targets['wishlist']: column 'add_to_wishlist_count' not found, defaulting to 0")
-    end
-
-    it "does not warn about an action that did occur, or about the impression denominator" do
-      allow(Ltr.config.logger).to receive(:warn)
-
-      read_sql
-
-      expect(Ltr.config.logger).not_to have_received(:warn).with(/view_count|impression_count/)
-    end
-  end
-
-  describe "empty staged data" do
-    it "raises the ruby engine's error when no event was staged" do
-      db.execute("DELETE FROM staged_events")
-
-      expect { read_sql }.to raise_error(ArgumentError, /UBI events cannot be empty/)
-    end
-
-    it "raises the ruby engine's error when no query document was staged" do
-      db.execute("DELETE FROM staged_queries")
-
-      expect { read_sql }.to raise_error(ArgumentError, /UBI queries cannot be empty/)
-    end
-  end
-
   describe "a failing statement" do
     before { db.execute("CREATE TABLE agg_actions (query_id TEXT)") }
 

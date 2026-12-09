@@ -42,5 +42,21 @@ RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
       flags = staging.db.execute("SELECT query_id, has_hit_ids FROM staged_query_ids").to_h { |row| [row["query_id"], row["has_hit_ids"]] }
       expect(flags).to eq("with" => 1, "without" => 0)
     end
+
+    it "warns about a record with no scores" do
+      staging.create_schema!
+      allow(Ltr.config.logger).to receive(:warn)
+      queries = [
+        { "query_id" => "bare", "user_query" => "shoes", "query_response_hit_ids" => ["a"], "query_attributes" => {} },
+      ]
+      stager = described_class.new(
+        staging: staging, context: context, batch_size: 10, logger: Ltr.config.logger,
+        fetch: ->(_slice_query_ids, _search_after) { [queries, nil] }
+      )
+
+      stager.stage_queries(%w[bare])
+
+      expect(Ltr.config.logger).to have_received(:warn).with("Skipped 1 ubi_queries record(s) with no `scores`")
+    end
   end
 end

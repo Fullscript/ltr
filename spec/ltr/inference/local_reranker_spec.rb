@@ -175,11 +175,16 @@ RSpec.describe Ltr::Inference::LocalReranker do
 
         expect { Ltr::Inference::LocalReranker.call(items, config) }.to raise_error(ArgumentError)
       end
+    end
 
-      it "still raises for a boolean" do
+    context "when a value is a boolean" do
+      it "leaves true and false in the caller's fields" do
         items[0]["fields"][1]["value"] = true
+        items[1]["fields"][1]["value"] = false
 
-        expect { Ltr::Inference::LocalReranker.call(items, config) }.to raise_error(ArgumentError, /is a boolean/)
+        Ltr::Inference::LocalReranker.call(items, config)
+
+        expect(items.map { |item| item["fields"][1]["value"] }).to eq([true, false])
       end
     end
 

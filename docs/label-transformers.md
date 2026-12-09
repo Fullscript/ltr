@@ -208,7 +208,7 @@ label_transformer:
   class: "MyApp::Ltr::MyLabelTransformer"
 ```
 
-Before `transform` runs, the base class raises `ArgumentError` if `aggregated_data` is not a `RowStore`, is empty, or has no `:raw_label` column. With `cascade_cutoff: false`, the gem appends the negatives with a label of 0 after your class runs. So treat 0 as the lowest label.
+Before `transform` runs, the base class raises `ArgumentError` if `aggregated_data` is not a `RowStore` or has no `:raw_label` column. An empty `RowStore` with a `:raw_label` column is accepted. The pipeline never passes one, because `DatasetFinalizer` raises `Ltr::InvalidDatasetError` first when aggregation gives no rows. With `cascade_cutoff: false`, the gem appends the negatives with a label of 0 after your class runs. So treat 0 as the lowest label.
 
 ### Write a per-query transformer
 

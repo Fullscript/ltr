@@ -13,7 +13,6 @@ module Ltr::DatasetAggregation::DerivedFeatures
     end
 
     # Text is a feature too, which one-hot encoding turns into columns.
-    # A boolean becomes 1 or 0 because serving accepts only numbers, so training must see the same.
     def scalar_scores(scores)
       scores.each_with_object({}) do |(name, value), kept|
         case value
@@ -25,9 +24,10 @@ module Ltr::DatasetAggregation::DerivedFeatures
     end
 
     # Returns the feature columns for one document's scores, as symbol keys: each scalar score, then bm25_fields_matched.
-    # The caller leaves out reserved names first.
-    def score_columns(scores)
+    # The block sees each normalized score and returns true to leave it out, for example a reserved name.
+    def score_columns(scores, &drop_score)
       kept = scalar_scores(scores)
+      kept.delete_if(&drop_score) if drop_score
       kept.to_h { |name, value| [name.to_sym, value] }
         .merge(BM25_FIELDS_MATCHED.to_sym => bm25_fields_matched(kept))
     end

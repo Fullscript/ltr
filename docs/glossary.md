@@ -4,6 +4,7 @@ This is the master list of the terms the docs use, and the glossary on each page
 
 | Term | Meaning |
 |---|---|
+| Aggregation engine | The code that joins the UBI queries and events into one row for each query group and document. `dataset_builder.aggregation_engine` picks it, `ruby` (default) or `sqlite`. The `ruby` engine keeps the data in memory. The `sqlite` engine keeps it in a SQLite database. |
 | BM25 | A text match score that OpenSearch computes for one field of a document, such as `bm25_name` for the product name. The host app logs it and sends it as a search-time feature. |
 | Candidate | One document that OpenSearch returned for a search. The model gives each candidate a `score`. |
 | Cascade | The rule that decides which documents a user examined in a session. Every document at or above the deepest position with a cascade action is examined. The documents below it are dropped unless `dataset_builder.cascade_cutoff` is `false`. |
@@ -51,6 +52,8 @@ This is the master list of the terms the docs use, and the glossary on each page
 | Serving file | The `<modelling_dataset_path without .csv>.serving.json` file that `ltr:aggregate` writes next to the modelling CSV. It holds the feature transform steps and the one-hot column names. Deploy copies both into the model file. |
 | Session | One search by one user, which is one record in the queries index. The docs also call it a query record. |
 | Shipped | The value in `lib/ltr/configuration/example_config.yml`. It can differ from the value the code uses when the key is missing. |
+| SQLite | A database that keeps its data in one file on disk. The `sqlite` aggregation engine uses it through the `sqlite3` gem. |
 | SSM | AWS Systems Manager Parameter Store. When `ssm.enabled` is `true`, the optimize pipeline writes its chosen features and hyperparameters there, and the modelling pipeline reads them. |
+| Staging folder | The folder `ltr-aggregation-*` that one `sqlite` run makes under `dataset_aggregation.staging_root`. It holds the SQLite database and its temporary files. The run deletes it when it ends or fails. |
 | UBI | User Behavior Insights, the query and event logs that the host app writes to OpenSearch. The shipped index names are `ubi_queries` and `ubi_events`. |
 | XGBoost | The gradient-boosted tree library that trains the model and scores the candidates. The gem uses its `rank:ndcg` objective. |

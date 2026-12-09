@@ -14,6 +14,7 @@ class Ltr::DatasetAggregation::SqliteQueryStager
   # Fetches the queries for the given query IDs in slices and stages one row per document that has scores and a hit ID.
   # Skips queries with a blank `user_query`, a blank query ID, no `scores` hash or no hit IDs.
   # Logs one warning with the count and the first query IDs of the queries with no hit IDs.
+  # Logs one warning with the count of the repeated query IDs, and one with the count of the queries with no `scores`.
   # Only the first record of a query ID is staged. Later ones count as duplicates, even when the first has no hit IDs and is skipped.
   # Raises `ArgumentError` if nothing is staged and some queries were skipped for having no hit IDs, which means `hit_ids_field` is wrong.
   # Raises `Ltr::InvalidDatasetError` for a query with a `query_id` and a `user_query` where `query_attributes` or its `scores` is present and not a hash.
@@ -23,7 +24,8 @@ class Ltr::DatasetAggregation::SqliteQueryStager
     @missing_hit_ids_sample = []
     stage_slices(query_ids) unless query_ids.empty?
 
-    warn_duplicates(@counts[:duplicates])
+    Ltr::DatasetAggregation::SkippedQueries.report_duplicates(logger, @counts[:duplicates])
+    Ltr::DatasetAggregation::SkippedQueries.report_without_scores(logger, @counts[:no_scores])
     report_missing_hit_ids
     logger.info("Staged #{@counts[:rows]} query-document rows from #{@counts[:records]} query records")
   end
@@ -77,7 +79,10 @@ class Ltr::DatasetAggregation::SqliteQueryStager
       return if query_id.blank?
 
       scores_by_doc = Ltr::DatasetAggregation::UbiQueryFields.scores_by_doc(query, query_id_field: context.query_id_field)
-      return if scores_by_doc.nil?
+      if scores_by_doc.nil?
+        @counts[:no_scores] += 1
+        return
+      end
 
       has_hit_ids = Ltr::DatasetAggregation::UbiQueryFields.hit_ids?(query, hit_ids_field: context.hit_ids_field)
       unless claim_query_id(query_id.to_s, has_hit_ids, claim)
@@ -137,12 +142,5 @@ class Ltr::DatasetAggregation::SqliteQueryStager
         logger, @counts[:missing_hit_ids], @missing_hit_ids_sample,
         kept: @counts[:records].positive?, hit_ids_field: context.hit_ids_field
       )
-    end
-
-    def warn_duplicates(duplicates)
-      return if duplicates.zero?
-
-      logger.warn("Skipped #{duplicates} ubi_queries record(s) repeating an already-staged query_id; " \
-        "kept the most recent record for each")
     end
 end

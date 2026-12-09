@@ -29,4 +29,12 @@ RSpec.describe Ltr::DatasetAggregation::CascadeActions do
       expect(described_class.count_columns(%w[view add_to_cart])).to eq(%i[impression_count view_count add_to_cart_count])
     end
   end
+
+  describe ".absent_column_warnings" do
+    it "warns once when the numerator and denominator are the same absent column" do
+      targets = [{ "name" => "same", "numerator" => "purchase_count", "denominator" => "purchase_count" }]
+
+      expect(described_class.absent_column_warnings(targets, [])).to eq(["conversion_rate_targets['same']: no row has a positive purchase_count"])
+    end
+  end
 end

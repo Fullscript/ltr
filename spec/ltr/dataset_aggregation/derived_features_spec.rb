@@ -51,6 +51,19 @@ RSpec.describe Ltr::DatasetAggregation::DerivedFeatures do
     it "returns bm25_fields_matched of zero when there are no scores" do
       expect(described_class.score_columns({})).to eq(bm25_fields_matched: 0)
     end
+
+    it "leaves out each normalized score the block marks, and counts bm25 fields from the rest" do
+      scores = { "bm25_name" => 1.0, "bm25_brand" => 2.0, "flag" => true }
+      dropped = []
+
+      columns = described_class.score_columns(scores) do |name, _|
+        dropped << name
+        name == "bm25_brand"
+      end
+
+      expect(columns).to eq(bm25_name: 1.0, flag: 1, bm25_fields_matched: 1)
+      expect(dropped).to eq(%w[bm25_name bm25_brand flag])
+    end
   end
 
   describe ".bm25_fields_matched" do

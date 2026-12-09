@@ -59,9 +59,9 @@ class Ltr::Inference::LocalReranker
   # A one-hot column that the model file lists and neither the request nor the store has counts as a raw 0.
   # Any other missing value stays `nil`.
   # An infinite value or one past the float32 range is clamped to plus or minus `Ltr::Features::Float32Range::FLOAT32_MAX`, both when it is read and after the transform steps, and is still scored.
-  # A numeric string in a field the model uses becomes a float. Text in a field the model does not use is ignored.
+  # A numeric string in a field the model uses becomes a float. A boolean becomes 1.0 or 0.0. Text in a field the model does not use is ignored.
   # `"took_seconds"` holds the run time after the model is loaded.
-  # Raises `ArgumentError` for items that are not an array, for a non-numeric string in a field the model uses, and for a boolean in any field.
+  # Raises `ArgumentError` for items that are not an array or for a non-numeric string in a field the model uses.
   # Raises `Ltr::ConfigurationError` when there is no custom model path and no `deploy.local` with `deploy.local_path`, and when the model file has no feature names.
   def call
     checked_items = input_fn
@@ -78,9 +78,7 @@ class Ltr::Inference::LocalReranker
 
       items.map do |item|
         item = item.transform_keys(&:to_s)
-        (item["fields"] || []).map! { |field| field.transform_keys(&:to_s) }.each do |field|
-          raise ArgumentError, "Field #{field["name"]} of item #{item["id"]} is a boolean. Send a number." if [true, false].include?(field["value"])
-        end
+        (item["fields"] || []).map! { |field| field.transform_keys(&:to_s) }
         item
       end
     end
@@ -124,7 +122,7 @@ class Ltr::Inference::LocalReranker
     def request_number(value)
       return nil if value.nil?
 
-      number = Float(value)
+      number = Ltr::Features::FeatureEngineering.request_float(value)
       number.nan? ? nil : Ltr::Features::Float32Range.clamp(number)
     end
 

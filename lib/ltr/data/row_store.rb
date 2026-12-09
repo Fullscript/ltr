@@ -123,6 +123,23 @@ class Ltr::Data::RowStore
     self
   end
 
+  # Puts the columns in the order of `keys` and returns the store.
+  # Raises ArgumentError unless `keys` names each existing column once and nothing else.
+  def reorder_columns(keys)
+    keys = keys.map(&:to_sym)
+    ordered_columns = @columns.slice(*keys)
+    if ordered_columns.size != @columns.size || keys.size != ordered_columns.size
+      current_keys = @columns.keys
+      repeated = keys.tally.select { |_key, count| count > 1 }.keys
+      unknown = keys - current_keys
+      missing = current_keys - keys
+      raise ArgumentError, "Cannot reorder columns. Repeated: #{repeated.inspect}. Unknown: #{unknown.inspect}. Missing: #{missing.inspect}"
+    end
+
+    @columns = ordered_columns
+    self
+  end
+
   # Adds a column filled with the default value when it does not exist, and returns the store.
   # A column that is too short is padded with the default.
   def add_column(key, default: nil)

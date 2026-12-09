@@ -4,13 +4,14 @@ This page lists the rules for how a page under `docs/` is laid out and worded, s
 
 ## Layout
 
-- The opening paragraph says what the page covers. It flows as prose and is not a list of definitions.
+- The opening paragraph says what the page covers. It flows as prose and is not a list of definitions. It never lists the page's section names.
 - A page that uses 3 or more terms a new reader would not know has a `## Glossary` table right after the opening paragraph. It has the columns `Term` and `Meaning`, its rows are in alphabetical order, and it holds no links.
 - Each glossary row copies the wording of [docs/glossary.md](glossary.md) word for word. If a term is missing there, add it to the master list first. If the MR that adds the term is still open, the page names that MR.
 - A rule or a process with steps, cases or numbers gets its own section title and a table or a Mermaid diagram, not a paragraph of conditions. One sentence before the table says what it shows.
 - Name a section for what it does or shows, such as "Calculating the smoothed rate of a document". Do not name it for a question or a single case it answers.
 - Spell out every name in a table's column headers and row labels. Do not use an acronym or an internal short name there. In the text, name the case a row shows, such as "a query with one bought document". Do not write "the first case" or "the last row shows".
 - A new or edited Mermaid flowchart starts with the frontmatter block `---`, `config:`, `  flowchart:`, `    wrappingWidth: 480`, `---`, so the node boxes are wide. Other chart types, such as `xychart-beta`, have their own settings. In a flowchart, keep node text short, and keep longer detail out of edge labels, because edge labels wrap narrowly.
+- Nodes are neutral by default. Use the `result` class (green) only for the final result and the `external` class (grey) only for systems outside the gem. Use shape, not colour, for steps, data and decisions. See the example in `docs/learning-to-rank.md#what-the-model-does`.
 - Pages inside and outside `docs/` may link to a heading anchor. Before you rename a heading, run `rg -n -F 'page.md#' .` from the repo root, with `page.md` replaced by the real filename, and fix every link it finds.
 
 ## Wording
@@ -20,6 +21,10 @@ This page lists the rules for how a page under `docs/` is laid out and worded, s
 - Describe only what the code does. Do not use "now", "no longer", "instead of" or other words that point back at an older design.
 - Do not use figurative wording for a mechanism. Say what is saved, where, and when it is read.
 - Say each fact once on a page. Do not add a sentence that explains an obvious step. Drop a sentence that does not help the reader.
+- Describe what a guide does, such as "The guide starts OpenSearch in Docker". Do not tell the reader what they will do, such as "You will run OpenSearch".
+- Do not add a sentence about what a page leaves out, such as "This guide does not repeat them". A link to the page that explains it is enough.
+- Start each section with a sentence or two that say what it covers. A section that explains a process says what goes in and what comes out.
+- Show a set of facts once. Do not give the same steps in both a table and a code block or diagram. Keep the one that holds more.
 - Leave out detail the reader does not need, such as a column's type when only its meaning matters, or a list of helpers that no example on the page uses.
 - When a paragraph states a bound or a result, say why it is true in a few short sentences: the premise, the step and the conclusion. For a range or a bound, also give the formula, or the table, that shows how the bound is reached, next to that reasoning.
 - When a sentence names a set, list its members in brackets, such as "one split at a time (train, test, val)".

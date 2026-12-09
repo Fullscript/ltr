@@ -4,38 +4,35 @@
 [![License](https://img.shields.io/github/license/fullscript/ltr)](LICENSE)
 [![Ruby](https://img.shields.io/badge/ruby-%3E%3D%203.3-red)](ltr.gemspec)
 
-Learning-to-rank (LTR) pipelines for search result reranking. Use it when your search engine (e.g. an OpenSearch index) finds the right results but puts them in a suboptimal order. The gem learns a better order from your users' queries and clicks. It covers the whole model lifecycle: building a training dataset from users' search data, picking optimal features and hyperparameters, training an XGBoost ranking model, deploying it, and reranking results.
-
+Learning-to-rank (LTR) pipelines reorder search results using a model trained on user behaviour, such as queries and clicks. Use it when a search engine, such as an OpenSearch index, finds the right results but ranks them in a poor order.
 ## Prerequisites
 
-- OpenSearch with UBI data. The gem reads the `ubi_queries` and `ubi_events` indices. `ubi_data_loader.index` sets the names. See [UBI documents](docs/ubi-documents.md#required-field-types).
-- AWS (S3, SSM and SageMaker) to run in the cloud. You can skip AWS and run everything on your machine.
+- OpenSearch with User Behavior Insights (UBI) data for dataset aggregation. See [UBI documents](docs/ubi-documents.md#required-field-types).
+- AWS services (S3, SSM and SageMaker) for the cloud setup. The local setup needs no AWS account.
 
-Dataset aggregation reads User Behavior Insights (UBI) data from OpenSearch. Training and inference work with results from any search engine.
+Training and inference work with results from any search engine.
 
 ## Installation
 
-Add to your Gemfile:
+Add the gem to your `Gemfile`:
 
 ```ruby
 gem "ltr"
 ```
 
-GCC 15 and newer need a flag to build `numo-narray` 0.9.2.1, a dependency of `ltr`.
-For `gem install`, run `gem install numo-narray -v 0.9.2.1 -- --with-cflags="-std=gnu17"` first.
-For Bundler, run `bundle config set --local build.numo-narray --with-cflags=-std=gnu17` in your project before `bundle install`.
-GCC 14 and macOS need no flag.
+| Need | When | Fix |
+|---|---|---|
+| `numo-narray` 0.9.2.1 build flag | GCC 15 or newer builds it | Run `bundle config set --local build.numo-narray --with-cflags=-std=gnu17` before `bundle install`, or `gem install numo-narray -v 0.9.2.1 -- --with-cflags="-std=gnu17"` before `gem install`. |
+| OpenMP | XGBoost runs | Run `brew install libomp` on macOS, or install `libgomp1` on Debian and Ubuntu. |
 
-XGBoost needs the OpenMP library at runtime. On macOS, run `brew install libomp`. On Debian and Ubuntu, install `libgomp1` if Ruby fails with a `libgomp` load error.
-
-Some gems are optional. Add the ones your features need to your Gemfile. If one is missing or outside its version range, the call that needs it raises `Ltr::MissingDependencyError`. The message gives the Gemfile line to add.
+Optional gems: add a line from this table for each feature you use. A call that needs a missing gem raises `Ltr::MissingDependencyError`, and its message gives the line to add.
 
 | Gemfile line | Needed for |
 |---|---|
-| `gem "opensearch-ruby", ">= 4.0.0.pre.beta.5", "< 5.a"` | Building a dataset from UBI data. The loader reads the UBI events and queries from OpenSearch. |
-| `gem "sqlite3", "~> 2.0"` | The `sqlite` aggregation engine. A host that sets `dataset_builder.aggregation_engine` to `sqlite` must add it. |
-| `gem "aws-sdk-s3", "~> 1"` | Reading or writing datasets on S3, uploading SageMaker model archives, and the default S3 client |
-| `gem "aws-sdk-ssm", "~> 1"` | SSM parameters (`ssm.enabled`) |
+| `gem "opensearch-ruby", ">= 4.0.0.pre.beta.5", "< 5.a"` | Reading UBI queries and events from OpenSearch to build a dataset. |
+| `gem "sqlite3", "~> 2.0"` | The `sqlite` aggregation engine, selected by setting `dataset_builder.aggregation_engine` to `sqlite`. |
+| `gem "aws-sdk-s3", "~> 1"` | Reading or writing datasets on S3, uploading SageMaker model archives and using the default S3 client. |
+| `gem "aws-sdk-ssm", "~> 1"` | Reading and writing SSM parameters when `ssm.enabled` is `true`. |
 | `gem "aws-sdk-sagemaker", "~> 1"` | Deploying a model to a SageMaker endpoint |
 | `gem "aws-sdk-sagemakerruntime", "~> 1"` | Reranking through a SageMaker endpoint |
 
@@ -50,34 +47,23 @@ Some gems are optional. Add the ones your features need to your Gemfile. If one 
 
 ## Run it
 
-Start with the path that needs no AWS account.
+Start with the local setup. It needs no AWS account.
 
 - [Run the pipelines locally](docs/run-locally.md): train and use a model on a laptop with Docker.
 - [Run the pipelines on AWS](docs/run-on-aws.md): use S3, SSM and a SageMaker endpoint.
 
 ## How it works
 
-Four steps run in order. Each one reads what the step before it wrote.
+The gem needs UBI queries and events from OpenSearch: what users searched for and what they clicked. It builds a labelled dataset, picks features and hyperparameters, and trains an XGBoost ranking model. It uses the model to rerank search results.
 
-```text
-UBI queries and events (OpenSearch)
-  -> aggregate : writes a labelled dataset (CSV, local or S3) and its .serving.json file
-  -> optimize  : reads the dataset, writes the optimized features and hyperparameters to the config file, and to SSM when `ssm.enabled`
-  -> train     : reads the dataset and the config, writes a model (local file or SageMaker endpoint)
-  -> infer     : reads the model and a payload, returns the items with a score
-```
-
-Run `ltr:optimize` before `ltr:train`. `ltr:train` does not run it. If you train first, it trains on the features and hyperparameters that the config lists now, which are the starting values and not the chosen ones. See [Rake tasks](docs/rake-tasks.md#run-the-tasks-in-order) for the SSM case and the earlier `optimized_features` case.
-
-Both local and SageMaker deploys need the [`.serving.json` file](docs/model-files.md#dataset-serving-file) next to the dataset.
-
-The first three steps are entry points that share one `Ltr::ConfigLoader` configuration:
+The steps run in order, and each step reads what the step before it wrote. Their entry points share one `Ltr::ConfigLoader` configuration:
 
 | Pipeline | Entry point | What it does |
 |---|---|---|
-| Dataset aggregation | `Ltr::DatasetAggregation::DatasetPipeline.call(config)` | Loads UBI queries/events from OpenSearch, builds a labelled dataset, optionally enriches it with host-app features, saves the gzipped CSV and its `.serving.json` file locally or to S3 |
-| Optimization | `Ltr::Optimize::OptimizePipeline.call(config)` | Feature selection (greedy backward by default) plus Bayesian hyperparameter tuning; writes the optimized features and hyperparameters to the config file, and to SSM when `ssm.enabled`. See [Optimization](docs/optimization.md) |
-| Training | `Ltr::Train::ModellingPipeline.call(config)` | Trains the XGBoost ranker, evaluates it, saves it to a local file when `deploy.local` is true, and deploys to SageMaker when enabled. Each deploy needs the metric threshold to be met |
+| Dataset aggregation | `Ltr::DatasetAggregation::DatasetPipeline.call(config)` | Loads UBI queries and events from OpenSearch and builds a labelled dataset. It can add host-app features. It saves the gzipped CSV and its `.serving.json` file locally or to S3. |
+| Optimization | `Ltr::Optimize::OptimizePipeline.call(config)` | Selects features and tunes hyperparameters with a Bayesian search. The example config uses `greedy_backward` feature selection. It writes the results to the config file and, when `ssm.enabled` is `true`, to SSM. See [Optimization](docs/optimization.md). |
+| Training | `Ltr::Train::ModellingPipeline.call(config)` | Trains and evaluates the XGBoost ranker. It saves a local model when `deploy.local` is `true` and deploys to SageMaker when `deploy.enabled` is `true`. Each deploy also needs the metric threshold to be met. |
+| Inference | `Ltr::Inference::Base.call(payload, config)` | Scores the items in a payload with the trained model and returns them with a score. See [Inference](docs/inference.md). |
 
 ## Quick start
 
@@ -88,7 +74,7 @@ mkdir -p config/ltr
 cp "$(bundle exec gem contents ltr | grep example_config.yml)" config/ltr/base.yml
 ```
 
-Then write a small override file, `config/ltr/local.yml`:
+Create an override file at `config/ltr/local.yml`. [Config](docs/config.md) lists the keys:
 
 ```yaml
 model:
@@ -109,11 +95,9 @@ deploy:
   local: true
 ```
 
-The override is merged over the base file. `deploy.metric` and `deploy.minimum_metric_value` come from `base.yml`. `deploy.local: true` needs both. [Config](docs/config.md) lists every key.
+The gem evaluates config files as ERB, which can run code. Only load config files you trust.
 
-The override holds `model.hyperparameters`, `search_time_features` and `feature_store.features` on purpose. `Optimize::UpdateConfig` rewrites those three sections in this file. It adds a section that is missing, and `optimized_features` too.
-
-Set the gem up once, for example in `config/initializers/ltr.rb`:
+Configure the gem once. [Host integration](docs/host-integration.md) lists the settings:
 
 ```ruby
 Ltr.configure do |config|
@@ -121,13 +105,9 @@ Ltr.configure do |config|
 end
 ```
 
-`config.root` is the base for relative config paths. It defaults to `Dir.pwd`. A relative value is expanded to an absolute path when you set it. [Host integration](docs/host-integration.md) lists every setting.
+The [two UBI indices](docs/run-locally.md#create-the-ubi-indices) must exist with their mappings before aggregation runs.
 
-`Ltr::Ubi.query` and `Ltr::Ubi.event` take the model's loader on each call, as `config:`.
-
-Before `Ltr::DatasetAggregation::DatasetPipeline.call(config)`, the two UBI indices (`ubi_queries` and `ubi_events` in the example config) must exist with their mappings. [Create the UBI indices](docs/run-locally.md#create-the-ubi-indices) has the commands. [UBI documents](docs/ubi-documents.md) describes the fields.
-
-Run the pipelines:
+Run the pipelines and rerank a payload. [Inference](docs/inference.md) describes the payload fields:
 
 ```ruby
 require "ltr"
@@ -145,32 +125,26 @@ payload = [
 Ltr::Inference::Base.call(payload, config)
 ```
 
-With `deploy.local: true`, `Inference::Base` uses the local model. The SageMaker payload and the item fields are in [Data contracts](docs/inference.md#inference-request).
-
-The config file is evaluated as ERB, so it can run code. Only load config files you trust.
-
 ## Documentation
 
-- [Config](docs/config.md): every key in the pipeline config.
-- [Host integration](docs/host-integration.md): set up `Ltr.configure`, build the loader for `Ltr::Ubi`, and set the environment variables.
-- [Run the pipelines from a host app](docs/host-run-pipelines.md): AWS resources, pipeline calls from Ruby and deployment results.
-- [Public API](docs/public-api.md): the entry points that stay stable between releases.
-- [Rake tasks](docs/rake-tasks.md): run the pipelines on a schedule.
-- [Label transformers](docs/label-transformers.md): customize how the pipeline labels an `Ltr::Data::RowStore`.
-- [Dataset enrichers](docs/dataset-enrichers.md) and [Logging UBI documents](docs/ubi-logging.md): add host features and log search activity.
-- [Architecture](ARCHITECTURE.md): how the gem is built inside.
+- [Config](docs/config.md): pipeline config keys.
+- [Host integration](docs/host-integration.md): `Ltr.configure`, the loader for `Ltr::Ubi` and environment variables.
+- [Rake tasks](docs/rake-tasks.md): running the pipelines on a schedule.
+- [Label transformers](docs/label-transformers.md): custom labels for an `Ltr::Data::RowStore`.
+- [Dataset enrichers](docs/dataset-enrichers.md) and [UBI logging](docs/ubi-logging.md): host features and search activity logging.
+- [Architecture](ARCHITECTURE.md): the gem's internal design.
 
 The full list is in [docs/index.md](docs/index.md).
 
 ## Versioning
 
-The gem follows [semantic versioning](https://semver.org/). The [changelog](CHANGELOG.md) marks a breaking change with a `**Breaking:**` prefix. While the version is `0.x`, a minor release can break the API.
+The gem follows [semantic versioning](https://semver.org/). The [changelog](CHANGELOG.md) marks breaking changes with a `**Breaking:**` prefix. A minor release can break the API while the version is `0.x`.
 
 ## Development
 
-XGBoost needs OpenMP. See [Installation](#installation).
+See [Installation](#installation) for OpenMP setup.
 
-The specs stub AWS and OpenSearch. They need no Docker and no running OpenSearch.
+The specs stub AWS and OpenSearch. They need neither Docker nor a running OpenSearch instance.
 
 ```bash
 bundle install
@@ -179,7 +153,7 @@ bundle exec rubocop   # style checks (standard rules plus .rubocop.yml)
 bundle exec rake yard # build the API docs into doc/
 ```
 
-`bundle exec rake` runs the specs and rubocop. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change.
+`bundle exec rake` runs the specs and RuboCop. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change.
 
 ## License
 

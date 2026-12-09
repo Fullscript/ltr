@@ -1,6 +1,6 @@
 # `lib/ltr/ssm`
 
-Reads and writes optimized features and hyperparameters to AWS SSM Parameter Store, letting the optimization pipeline persist results that the training and inference paths can later reuse. Everything here lives in the `Ltr::Ssm::` namespace.
+This directory reads and writes optimized settings in AWS Systems Manager (SSM) Parameter Store. It saves feature lists and hyperparameters from the config and loads requested values for other stages. Call `Ltr::Ssm::Saver.call` to save and `Ltr::Ssm::Loader.call` to load. The classes live in the `Ltr::Ssm::` namespace.
 
 ## Files
 

@@ -204,6 +204,11 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
   let(:oracle) { ruby_engine_rows }
   let(:subject_engine) { sqlite_engine_rows }
 
+  def finalize(aggregate)
+    context = Ltr::DatasetAggregation::DatasetBuilder::Context.build(config)
+    Ltr::DatasetAggregation::DatasetFinalizer.call(context, aggregate)
+  end
+
   def column(store, key)
     store.to_a.map { |row| row[key] }
   end
@@ -261,14 +266,62 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
       expect(column(subject_engine, :add_to_wishlist_count)).to eq([0, 0, 0, 0])
     end
 
-    it "logs LabelCreator's warning for the action that never occurred, in both engines" do
+    it "warns once per engine, at finalizing, about the action that never occurred" do
       allow(Ltr.config.logger).to receive(:warn)
 
-      oracle
-      subject_engine
+      finalize(oracle)
+      finalize(subject_engine)
 
       expect(Ltr.config.logger).to have_received(:warn)
-        .with("conversion_rate_targets['wishlist']: column 'add_to_wishlist_count' not found, defaulting to 0").twice
+        .with("conversion_rate_targets['wishlist']: no row has a positive add_to_wishlist_count").twice
+      expect(Ltr.config.logger).not_to have_received(:warn).with(/not found|defaulting/)
+    end
+
+    context "when the only add_to_cart event is on a document the query did not rank" do
+      let(:ubi_events) { super().map { |event| (event["action_name"] == "add_to_cart") ? event.merge("event_attributes" => { "product_id" => "prodUnranked" }) : event } }
+      let(:warning) { "conversion_rate_targets['atcr']: no row has a positive add_to_cart_count" }
+
+      before { allow(Ltr.config.logger).to receive(:warn) }
+
+      { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
+        it "warns once about add_to_cart_count after aggregation on the #{engine_name} engine" do
+          finalize(public_send(engine))
+
+          expect(Ltr.config.logger).to have_received(:warn).with(warning).once
+          expect(Ltr.config.logger).not_to have_received(:warn).with(/not found|defaulting/)
+        end
+      end
+    end
+
+    context "when a query record has no scores" do
+      let(:query_documents) { super().map { |query| (query["query_id"] == "s4") ? query.merge("query_attributes" => {}) : query } }
+
+      before { allow(Ltr.config.logger).to receive(:warn) }
+
+      { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
+        it "warns about a record with no scores on the #{engine_name} engine" do
+          public_send(engine)
+
+          expect(Ltr.config.logger).to have_received(:warn).with("Skipped 1 ubi_queries record(s) with no `scores`").once
+        end
+      end
+    end
+
+    context "when a record with no scores is referenced only by an event with no document id" do
+      let(:query_documents) do
+        super() + [{ "query_id" => "sx", "user_query" => "blue hats", "timestamp" => "2025-01-01T10:00:00Z", "query_attributes" => {}, "query_response_hit_ids" => %w[prodA] }]
+      end
+      let(:ubi_events) { super() + [event("sx", nil, "view")] }
+
+      before { allow(Ltr.config.logger).to receive(:warn) }
+
+      { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
+        it "does not warn about the scoreless record on the #{engine_name} engine" do
+          public_send(engine)
+
+          expect(Ltr.config.logger).not_to have_received(:warn).with(a_string_including("no `scores`"))
+        end
+      end
     end
 
     context "when an event belongs to a query that was filtered out" do
@@ -355,11 +408,6 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
   end
 
   describe "the finalized dataset" do
-    def finalize(aggregate)
-      context = Ltr::DatasetAggregation::DatasetBuilder::Context.build(config)
-      Ltr::DatasetAggregation::DatasetFinalizer.call(context, aggregate)
-    end
-
     def columns(dataset)
       dataset.to_h.to_h { |name, vector|
         [name.to_sym, vector.to_a.map { |value| (value.is_a?(Float) && value.nan?) ? nil : value }]
@@ -368,6 +416,40 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
 
     it "labels, encodes, aggregates behaviourally and splits identically" do
       expect(columns(finalize(subject_engine))).to eq(columns(finalize(oracle)))
+    end
+
+    it "writes the same columns in the same order on both engines" do
+      expected = %w[
+        qid user_query product_id query_length_tokens original_position
+        view_count purchase_count add_to_cart_count add_to_wishlist_count
+        bm25_brand bm25_name popularity relevancy bm25_fields_matched
+        raw_label label split
+      ]
+
+      expect(finalize(oracle).keys).to eq(expected)
+      expect(finalize(subject_engine).keys).to eq(expected)
+    end
+
+    context "with a text UBI score" do
+      let(:query_documents) do
+        super().map do |query|
+          # s2 does not examine prodB, so s1 is the session that supplies its scores.
+          scores = query.dig("query_attributes", "scores")
+          scores["prodA"]["finish"] = "matte" if query["query_id"] == "s2"
+          scores["prodB"]["finish"] = "gloss" if query["query_id"] == "s1"
+          query
+        end
+      end
+
+      { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
+        it "puts its flags after the labels, in first-seen value order, on the #{engine_name} engine" do
+          keys = finalize(public_send(engine)).keys
+
+          expect(keys).not_to include("finish")
+          expect(keys.each_cons(4).to_a).to include(%w[raw_label label finish_matte finish_gloss])
+          expect(keys.index("finish_gloss")).to be < keys.index("split")
+        end
+      end
     end
 
     it "computes the same labels despite the always-present count columns" do
@@ -570,6 +652,36 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
         end
       end
 
+      { "a nil" => nil, "a hash" => { "x" => 1 }, "an array" => [1] }.each do |kind, value|
+        context "with #{kind} reserved-name score" do
+          let(:colliding_scores) { { "impression_count" => value } }
+
+          before { allow(Ltr.config.logger).to receive(:warn) }
+
+          engines.each do |engine_name, engine|
+            it "does not warn about #{kind} reserved-name score on the #{engine_name} engine" do
+              instance_exec(&engine)
+
+              expect(Ltr.config.logger).not_to have_received(:warn)
+            end
+          end
+        end
+      end
+
+      context "with a boolean reserved-name score" do
+        let(:colliding_scores) { { "impression_count" => true } }
+
+        before { allow(Ltr.config.logger).to receive(:warn) }
+
+        engines.each do |engine_name, engine|
+          it "warns about a boolean reserved-name score on the #{engine_name} engine" do
+            instance_exec(&engine)
+
+            expect(Ltr.config.logger).to have_received(:warn).with(a_string_including("impression_count")).once
+          end
+        end
+      end
+
       context "with no colliding score" do
         let(:colliding_scores) { { "popularity" => 5.0 } }
 
@@ -611,6 +723,17 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
     it "keeps the first record in both engines, whatever the timestamp text" do
       expect(subject_engine.to_a.first).to include(bm25_name: 2.0, relevancy: 6.0)
       expect(subject_engine.to_a).to eq(oracle.to_a)
+    end
+
+    { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
+      it "logs the same repeated query_id warning on the #{engine_name} engine" do
+        allow(Ltr.config.logger).to receive(:warn)
+
+        public_send(engine)
+
+        expect(Ltr.config.logger).to have_received(:warn)
+          .with("Skipped 1 ubi_queries record(s) repeating an already-seen query_id; kept the newest record for each").once
+      end
     end
   end
 
@@ -1148,6 +1271,42 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
       expect(subject_engine.length).to eq(1)
       expect(column(subject_engine, :view_count)).to eq([1])
       expect(subject_engine.to_a).to eq(oracle.to_a)
+    end
+  end
+
+  describe "when aggregation gives no rows" do
+    let(:no_rows_message) { /Aggregation produced no rows/ }
+
+    before { allow(config).to receive_messages(dataset_enricher: nil) }
+
+    %w[ruby sqlite].each do |engine_name|
+      context "with the #{engine_name} engine" do
+        let(:dataset_builder_overrides) { { "aggregation_engine" => engine_name } }
+
+        context "with no events" do
+          let(:ubi_events) { [] }
+
+          it "raises the no-rows error from the pipeline" do
+            expect { Ltr::DatasetAggregation::DatasetPipeline.call(config) }.to raise_error(Ltr::InvalidDatasetError, no_rows_message)
+          end
+        end
+
+        context "with events only on unranked documents" do
+          let(:ubi_events) { super().map { |event| event.merge("event_attributes" => { "product_id" => "prodUnranked" }) } }
+
+          it "raises the no-rows error from the pipeline" do
+            expect { Ltr::DatasetAggregation::DatasetPipeline.call(config) }.to raise_error(Ltr::InvalidDatasetError, no_rows_message)
+          end
+        end
+
+        context "with every user_query blank" do
+          let(:query_documents) { super().map { |query| query.merge("user_query" => " ") } }
+
+          it "raises the no-rows error from the pipeline" do
+            expect { Ltr::DatasetAggregation::DatasetPipeline.call(config) }.to raise_error(Ltr::InvalidDatasetError, no_rows_message)
+          end
+        end
+      end
     end
   end
 

@@ -35,7 +35,13 @@ config:
 ---
 flowchart LR
     A["OpenSearch candidates<br>rank 1: Magnesium glycinate<br>rank 2: Vitamin D3<br>rank 3: Fish oil"] -->|"features"| B["LTR model"]
-    B -->|"scores"| C["Reranked list<br>rank 1: Vitamin D3<br>rank 2: Fish oil<br>rank 3: Magnesium glycinate"]
+    B -->|"scores"| C("Reranked list<br>rank 1: Vitamin D3<br>rank 2: Fish oil<br>rank 3: Magnesium glycinate")
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+    classDef result fill:#dcefe9,stroke:#256a5d,stroke-width:1.5px,color:#113e35
+    class A external
+    class C result
 ```
 
 The table gives made-up scores for the same three candidates.
@@ -78,6 +84,10 @@ flowchart TB
     subgraph G0["qid 1: magnesium, 3 training pairs"]
         A["Magnesium glycinate (0.9)<br><i>should rank above</i><br>Magnesium citrate (0.4)"] ~~~ B["Magnesium glycinate (0.9)<br><i>should rank above</i><br>Zinc (0.1)"] ~~~ C["Magnesium citrate (0.4)<br><i>should rank above</i><br>Zinc (0.1)"]
     end
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    style G1 fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
+    style G0 fill:#f7f7f7,stroke:#aeb6bf,color:#1f2937
 ```
 
 Evaluation uses the same groups. It scores each query on its own and then averages the scores, as [Metrics](metrics.md#how-query-scores-are-averaged) explains.
@@ -101,13 +111,17 @@ config:
     wrappingWidth: 480
 ---
 flowchart TB
-    OS["UBI data in OpenSearch"] --> D["Dataset pipeline"]
+    OS[("UBI data in OpenSearch")] --> D["Dataset pipeline"]
     D --> CSV[("CSV")]
     CSV --> O["Optimize pipeline"]
     O --> CFG[("Config file or SSM")]
     CSV --> M["Modelling pipeline"]
     CFG --> M
-    M --> OUT["Model, metrics, optional deployment"]
+    M --> OUT("Model, metrics, optional deployment")
+
+    classDef default fill:#f7f7f7,stroke:#525b66,stroke-width:1.5px,color:#1f2937
+    classDef external fill:#cbd2d9,stroke:#465462,stroke-width:1.5px,color:#17212b
+    class OS external
 ```
 
 | Pipeline | Entry point | Writes |

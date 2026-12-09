@@ -121,7 +121,6 @@ BAD_PAYLOADS = {
     "field name is a list": {"items": [{"id": "a", "fields": [{"name": ["x"], "value": 1}]}]},
     "field name is an object": {"items": [{"id": "a", "fields": [{"name": {"x": 1}, "value": 1}]}]},
     "item id is null": {"items": [{"id": None, "fields": []}]},
-    "boolean value": {"items": [{"id": "a", "fields": [{"name": "x", "value": True}]}]},
 }
 
 
@@ -284,10 +283,14 @@ def test_a_z_score_that_overflows_float32_is_clamped(monkeypatch, tmp_path):
     assert captured[0][0][0] == pytest.approx(inference.FLOAT32_MAX)
 
 
-def test_transform_fn_answers_a_boolean_value_with_400(monkeypatch, tmp_path):
-    assets = _assets(monkeypatch, tmp_path, ["view_count"])
+@pytest.mark.parametrize("value, expected", [(True, 1.0), (False, 0.0)])
+def test_transform_fn_scores_a_boolean_value(monkeypatch, tmp_path, value, expected):
+    assets, captured = _capture_matrix(monkeypatch, tmp_path, ["view_count"])
 
-    _assert_bad_request(_serve(assets, {"items": [{"id": "a", "fields": [{"name": "view_count", "value": True}]}]}))
+    response = _serve(assets, {"items": [{"id": "a", "fields": [{"name": "view_count", "value": value}]}]})
+
+    assert response.status_code == 200
+    assert captured[0][0][0] == expected
 
 
 @pytest.mark.parametrize("value", [3.0e38, -3.0e38, "3.0e38"], ids=["3.0e38", "-3.0e38", "3.0e38 text"])

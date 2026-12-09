@@ -1,73 +1,93 @@
 # Modelling dataset CSV
 
-The columns, split values and reading rules of the file the dataset pipeline writes. For the UBI documents that feed it, see [UBI documents](ubi-documents.md).
+This page explains the dataset that `ltr:aggregate` writes from User Behavior Insights (UBI) queries and events. It describes how to read the file and use its columns for training.
 
-The dataset pipeline writes this file. Training, evaluation, optimization, and feature store deployment read it.
-One row is one document for one query group. If several query records share a group, their rows for the same doc are merged. Counts are summed. The scores come from the session that examined the doc. If several sessions examined it, the most recent one wins. The sqlite engine orders by `impression_count`, then `timestamp`. The ruby engine uses `max_by` on the same two values.
+## Glossary
 
-### Required columns
+| Term | Meaning |
+|---|---|
+| Cascade action | A configured action other than `impression`. The loaders read only the events of cascade actions, and the cascade cutoff uses only them. |
+| Data split | One of `train`, `val` and `test`. Every row for a `user_query` goes into the same split. |
+| Modelling CSV | The gzipped CSV that `ltr:aggregate` writes to `training.modelling_dataset_path` with `.gz` added. It has one row for each document in each query group, and a column for each feature. |
+| One-hot column | A `<column>_<value>` column that `ltr:aggregate` makes from a text column, such as `query_type_brand`. It holds 1 for that value and 0 for any other. |
+| Query group | All rows that share a `qid`. A group holds the candidate documents for one `user_query` and one value of each `dataset_builder.additional_qid_fields` field. XGBoost builds pairs only inside a group. |
 
-| Column | Type | Meaning |
-|---|---|---|
-| `qid` | integer | Query group id. One id per distinct combination of lowercased `user_query` and `additional_qid_fields`. The ids start at 1 and have no gaps. |
-| `label` | number | Relevance grade of the row. Higher is more relevant. |
-| `split` | string | One of `train`, `val`, `test`. |
+## How the pipeline builds rows
 
-A file without all three columns raises `Ltr::InvalidDatasetError`.
+The table shows how the pipeline turns UBI documents into dataset rows. [UBI documents](ubi-documents.md) gives the fields the host app must log.
 
-### Other columns the pipeline writes
+| Step | Result |
+|---|---|
+| 1 | The pipeline reads cascade-action events and their query documents. |
+| 2 | A document can become a row when its id is in the query's hit ids and it has a non-empty score object. |
+| 3 | The pipeline uses the cascade actions to decide which documents were examined. [Labels from behavior](labels-from-behavior.md) explains which rows it keeps and how it labels them. |
+| 4 | The pipeline combines rows for the same document and query group. |
+
+## Required columns
+
+Training requires the columns in the table. A missing column raises `Ltr::InvalidDatasetError`.
 
 | Column | Meaning |
 |---|---|
-| `user_query` | The lowercased query text. |
-| `<doc_id_field>` | The doc id. The column name is `dataset_builder.doc_id_field`. |
-| `raw_label` | The label before the label transformer ran. |
-| `original_position` | 1-based display position. |
-| `query_length_tokens` | Count of whitespace-separated words in `user_query`. |
-| `bm25_fields_matched` | Number of distinct `bm25_` field names with a score above 0. The suffix after `bm25_` up to the next underscore names the field. |
-| One column per score name | Taken from the `scores` objects in the query documents. |
-| `<action>_count` | Per-doc action total. Present for each cascade action. |
-| Conversion columns | One per entry in `dataset_builder.conversion_features`, for example `cart_conversion`. |
-| `<feature>_rank`, `<feature>_relative_score` | Per-query features. Built for `relevancy` and every `bm25_` score, except `bm25_fields_matched`. Only the methods in `feature_engineering` are built. |
-| `<column>_<value>` | One-hot columns. They replace each column whose values are all text, other than `user_query`, `qid` and the doc id. A column that mixes text with numbers raises `Ltr::InvalidDatasetError`. |
-| Enricher columns | Any columns your `dataset_enricher` class adds. A text column is replaced by `<column>_<value>` flags of 0 and 1, like the one-hot columns above. |
+| `qid` | The query group id. |
+| `label` | The target value for training. A higher value means the document is more relevant. |
+| `split` | The data split for the row: `train`, `val` or `test`. |
 
-`impression_count` is removed from the final file unless `dataset_builder.debug_mode` is `true`.
-Do not train on a `debug_mode` file.
+## Other columns the pipeline writes
 
-### How the pipeline builds rows
+The table describes the other columns in the modelling CSV. [Features](features.md) explains how to choose which columns the model uses.
 
-The pipeline builds rows from the UBI query documents and joins the UBI event documents to them. The rules the host app must follow are in [UBI documents](ubi-documents.md#query-documents).
+| Column | Meaning |
+|---|---|
+| `user_query` | The query text with surrounding whitespace removed and letters lowercased. |
+| `<doc_id_field>` | The document id. `dataset_builder.doc_id_field` sets the column name and defaults to `doc_id`. |
+| `raw_label` | The label before the label transformer. See [Labels from behavior](labels-from-behavior.md). |
+| `original_position` | The document's position in the hit ids, counting from 1. |
+| `query_length_tokens` | The number of whitespace-separated words in `user_query`. |
+| `bm25_fields_matched` | The number of distinct field names with a positive `bm25_` score. The field name is the part after `bm25_` up to the next underscore. |
+| Score columns | The scores logged in UBI. See [Search-time features](features.md#search-time-features) and [reserved score names](ubi-documents.md#reserved-score-names). |
+| `<action>_count` | The total for a cascade action. See [Feature-store features](features.md#feature-store-features) for how the pipeline calculates the totals. |
+| Conversion columns | The ratios named in `dataset_builder.conversion_features`. See [Feature-store features](features.md#feature-store-features). |
+| `<feature>_rank`, `<feature>_relative_score` | The configured features that compare a score with other scores in the query group. See [Rank and relative score](features.md#rank-and-relative-score). |
+| `<column>_<value>` | A one-hot column for a text score or an enricher column. See [One-hot columns](features.md#one-hot-columns) and [Dataset enrichers](dataset-enrichers.md#use-text-features). |
+| Enricher columns | Columns added by a `dataset_enricher`. See [Dataset enrichers](dataset-enrichers.md). |
 
-- `original_position` is the 1-based index of the doc in the hit ids. A doc listed twice keeps its first position.
-- A doc gets a row only when it is in the hit ids and has a non-empty score object. A hit id with no scores still takes its position, so the positions of later docs do not shift.
-- An event joins the query document with the same `query_id`. It counts only when that document has a `user_query` and the event's doc is in the hit ids with a non-empty score object. A query document with no events gives no rows.
-- Each cascade action, as [UBI event documents](ubi-documents.md#event-documents) defines it, gets a column named `<action>_count`. The action `add_to_cart` makes the column `add_to_cart_count`. An action that is not a cascade action gets no column.
+Set `dataset_builder.debug_mode` to `true` to keep `impression_count` for analysis. The default is `false`. Do not train on a debug-mode dataset. Its action counts are per query group and document rather than the train-split totals used at inference. A debug-mode dataset also omits conversion features.
 
-### Split values
+This example shows selected columns from a dataset built from made-up queries and events. The `label` and `purchase_conversion` values are rounded to 3 decimal places. The action counts repeat across the queries because they are train-split totals for each document.
 
-- `train`, `val` and `test` are the only split names. Queries are assigned at the query group level, so one group never spans two splits.
-- Sizes come from `dataset_builder.split_ratios`. The three keys must sum to 1, and `train` must be above 0.
-- Each consumer reads one split. Early stopping reads `training.early_stopping_split` (default `test`). Evaluation reads `evaluation.split` (default `test`). Optimization reads `optimization.split` (default `val`).
-- If the configured split has no rows, the consumer falls back to `test` and logs a warning. If `test` has no rows either, it raises `Ltr::InvalidDatasetError`.
+| `qid` | `user_query` | `doc_id` | `view_count` | `add_to_cart_count` | `purchase_count` | `bm25_name` | `bm25_brand` | `purchase_conversion` | `label` | `split` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | magnesium | prodA | 70 | 48 | 35 | 0.9 | 0.7 | 0.500 | 1.810 | train |
+| 1 | magnesium | prodB | 55 | 24 | 12 | 0.6 | 0.4 | 0.218 | 1.681 | train |
+| 1 | magnesium | prodC | 35 | 9 | 3 | 0.3 | 0.1 | 0.086 | 1.641 | train |
+| 2 | vitamin c | prodA | 70 | 48 | 35 | 0.8 | 0.2 | 0.500 | 1.810 | test |
+| 2 | vitamin c | prodB | 55 | 24 | 12 | 0.5 | 0.6 | 0.218 | 1.681 | test |
+| 2 | vitamin c | prodC | 35 | 9 | 3 | 0.2 | 0.4 | 0.086 | 1.641 | test |
 
-### Feature columns
+## Split values
 
-- The model features are `optimized_features` when it is set. `ltr:optimize` writes it. Otherwise they are `search_time_features`, then the derived names from `feature_engineering`, then `feature_store.features`. Duplicates are removed.
-- Derived names are `<feature>_<method>` for each search time feature that qualifies and each method in `feature_engineering`. The methods are `rank` and `relative_score`.
-- When SSM is enabled, the feature list comes from SSM instead.
-- Features missing from the CSV are logged and skipped. If none remain, training raises `ArgumentError`.
-- Feature columns must be numeric. Text columns are not features.
+The pipeline assigns each `user_query` to `train`, `val` or `test`. [Data splits](data-splits.md) explains how to set the shares and choose the split each stage reads.
 
-### Reading rules
+## Reading rules
 
-- The path is `training.modelling_dataset_path`. It may be a local path or an `s3://bucket/key` URL. A relative local path starts at `Ltr.config.root`. See [Config](config.md#training).
-- The path in the config ends in `.csv`. The pipeline always writes `<path>.gz`, which is the gzip-compressed CSV.
-- The reader looks for `<path>.gz` first. If it is not there, it reads `<path>`.
-- Deploy also needs the [`.serving.json` file](model-files.md#dataset-serving-file) that aggregation writes next to the CSV.
-- The first row is the header. Blank lines are skipped. A file with no header raises `Ltr::InvalidDatasetError`.
-- A column is numeric if its first 500 data rows all parse as numbers or are missing. Any other column stays text.
-- The `dataset_builder.doc_id_field` column always stays text, even when every value is digits. An id such as `00123` keeps its zeros.
-- A numeric column is an integer column until a value has a decimal point or is missing. Then it becomes a float column.
-- An empty cell and the text `NaN` both load as NaN in a numeric column.
-- If a numeric column holds a non-number after row 500, the reader raises `Ltr::InvalidDatasetError`.
+Set `training.modelling_dataset_path` to a local path or an `s3://bucket/key` URL ending in `.csv`. A relative local path starts at `Ltr.config.root`. See [Config](config.md#training).
+
+The table shows how the gem writes and reads the file.
+
+| Operation | File used |
+|---|---|
+| Write | `ltr:aggregate` adds `.gz` to the configured path and writes a gzip-compressed CSV. |
+| Read | The reader tries the path with `.gz` first. If the local file is missing or S3 returns `NoSuchKey`, it reads the configured path as an uncompressed CSV. |
+
+The first row must be a header. A file with no header raises `Ltr::InvalidDatasetError`. The reader skips blank lines.
+
+The table shows how the reader chooses a column's type from its first 500 data rows.
+
+| Column values | Result |
+|---|---|
+| The column is named by `dataset_builder.doc_id_field` | The reader keeps it as text, so an id such as `00123` keeps its zeros. |
+| Every sampled value is numeric or missing | The reader treats the column as numeric. An empty cell or `NaN` is a missing number. A later non-numeric value raises `Ltr::InvalidDatasetError`. |
+| Any sampled value is non-numeric | The reader keeps the column as text. |
+
+Deploy also needs the [serving file](features.md#feature-transforms) that `ltr:aggregate` writes alongside the CSV.

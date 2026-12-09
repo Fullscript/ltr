@@ -80,7 +80,7 @@ def _parse_input(request_body, content_type):
     Parse incoming JSON request and return the raw payload.
 
     Raises BadRequestError (HTTP 400) for a body that is not JSON, a payload or item of the wrong shape,
-    an item without an `id` or with a null `id`, a field without a string `name`, and a field whose value is a boolean, because a boolean is not a feature value.
+    an item without an `id` or with a null `id`, or a field without a string `name`.
     """
     if content_type != "application/json":
         raise BadRequestError(f"Unsupported content type: {content_type}")
@@ -113,8 +113,6 @@ def _validate_item(item):
     for field in item.get("fields") or []:
         if not isinstance(field, dict) or not isinstance(field.get("name"), str):
             raise BadRequestError(f"Each field of item {item['id']} must be an object with a string 'name'")
-        if isinstance(field.get("value"), bool):
-            raise BadRequestError(f"Field {field['name']} of item {item['id']} is a boolean. Send a number.")
 
 
 def _predict(input_data, model_assets):
@@ -210,12 +208,11 @@ def to_feature_matrix(items, feature_names, feature_store, feature_transforms, d
 
 def _to_number(value, feature_name, item_id):
     """
-    Return a float for a number or numeric string, or raise BadRequestError.
+    Return a float for a boolean, number or numeric string, or raise BadRequestError.
 
     An infinity or a number past the float32 range is clamped to plus or minus FLOAT32_MAX,
     because XGBoost rejects an infinity in the float32 matrix. A NaN returns None, so it is
     missing like null and takes the feature store value or the one-hot 0.
-    Only a value that is not a number is rejected.
     """
     if isinstance(value, (int, float, str)):
         try:

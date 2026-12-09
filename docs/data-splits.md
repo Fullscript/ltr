@@ -1,34 +1,42 @@
 # Data splits
 
-The dataset carries three splits: `train`, `val` and `test`. By the end of this page, you will know why every row for a query is put in the same split, how `split_ratios` and the top-level `seed` set the size of each split, and which config key picks the split that each stage reads.
+This page explains how the gem divides a dataset by query and how to choose which data the training and evaluation stages use.
 
 ## How queries are split
 
-`SplitAssigner` groups the rows by `user_query`, so every row for a query is put in the same split. The model is therefore never tested on a query that it trained on. Two `qid` values that differ only in `additional_qid_fields` have the same query text, so they also share a split.
+The gem puts every row with the same `user_query` in one split. The splits are `train`, `val` and `test`.
 
-With `should_shuffle_data: true`, the queries are shuffled with the top-level `seed` before they are cut by `split_ratios`. The shipped ratios are 0.7, 0.15 and 0.15. `test` takes whatever queries are left after the `train` and `val` counts are rounded.
+`dataset_builder.should_shuffle_data` defaults to `true` and shuffles the queries using `seed`, which defaults to `1967`. Set `dataset_builder.should_shuffle_data: false` to keep their order.
+
+`dataset_builder.split_ratios` sets the share of queries for each split. The table shows the defaults and how the gem assigns the queries. The example config uses the same shares.
+
+| Split | Default share | Queries assigned |
+|---|---|---|
+| `train` | 70% of queries | The share of all queries rounded to a whole query. |
+| `val` | 15% of queries | The share of all queries rounded to a whole query, up to the number of queries left. |
+| `test` | 15% of queries | All queries left after `train` and `val`. |
+
+See [Config](config.md#dataset_builder) for the rules for setting the shares.
 
 ## Which split each stage reads
 
-The diagram shows the shipped choices, and the table names the key that sets each one.
+The table shows the split each stage uses and the config key that selects it. Each key accepts `train`, `val` or `test`.
 
-```mermaid
-flowchart TB
-    Q["All queries"] -->|"shuffle with seed 1967"| S["Shuffled queries"]
-    S --> TR["70% train"]
-    S --> VA["15% val"]
-    S --> TE["15% test"]
-    TR --> FIT["Fit the trees"]
-    VA --> OPT["Feature and hyperparameter search"]
-    TE --> ES["Early stopping"]
-    TE --> REP["Reported metrics"]
-```
-
-| Stage | Config key | Shipped value |
+| Stage | Config key | Default split |
 |---|---|---|
-| Fit the trees | always `train` | `train` |
-| Feature and hyperparameter search | `optimization.split` | `val` |
-| Early stopping | `training.early_stopping_split` | `test` |
-| Reported metrics | `evaluation.split` | `test` |
+| Fit the model | None | `train` |
+| Score trials that choose features and model settings | `optimization.split` | `val` |
+| Monitor the score used to stop training early | `training.early_stopping_split` | `test` |
+| Report the trained model's metrics | `evaluation.split` | `test` |
 
-If a configured split has no rows, the gem falls back to `test` and logs a warning. If `test` has no rows either, it raises `InvalidDatasetError`. See [Config](config.md#training).
+The example config uses these defaults. The default early stopping and evaluation stages share `test`. A configured stage can also use `train`, so evaluation can include queries used to fit the model. See [Optimization](optimization.md) for the search and [Metrics](metrics.md) for evaluation.
+
+A configured split can have no rows when the dataset has too few queries. The table shows what happens for early stopping, optimization and evaluation.
+
+| Available rows | Result |
+|---|---|
+| The configured split has rows | The stage uses that split. |
+| The configured split has no rows and `test` has rows | The stage uses `test` and logs a warning. |
+| Neither the configured split nor `test` has rows | The gem raises `Ltr::InvalidDatasetError`. |
+
+Choose different splits for the stages when they need separate queries. Set `dataset_builder.split_ratios` to give each chosen split a share of the queries. Rebuild the dataset after changing the ratios.

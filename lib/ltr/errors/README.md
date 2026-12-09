@@ -1,8 +1,6 @@
 # `lib/ltr/errors`
 
-The gem's own exception classes. Each one descends from `Ltr::Error`, so a host app can rescue the gem's own failures with that one class.
-
-Not every error the gem raises is one of these. The [Errors](../../../docs/errors.md) guide lists the ones that escape as other classes.
+This directory defines the gem's exception classes. The classes describe failures such as invalid configuration and failed deployment. Callers can rescue `Ltr::Error` to catch these errors. The classes live in the `Ltr::` namespace. The [Errors](../../../docs/errors.md) guide lists the errors that reach a host app.
 
 ## Files
 

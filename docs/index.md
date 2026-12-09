@@ -13,18 +13,16 @@
 - [Optimization](optimization.md): how `ltr:optimize` picks the features and then the hyperparameters, and what it writes back.
 - [Labels from behavior](labels-from-behavior.md): how clicks and purchases become `raw_label`, with cascade impressions, smoothing, negatives and `debug_mode`.
 - [Glossary](glossary.md): short definitions of the terms the docs use.
-- [Architecture](../ARCHITECTURE.md): how the gem is built inside.
+- [Architecture](../ARCHITECTURE.md): the entry points, the classes in each pipeline, and the external systems each one reads or writes.
 
 ## Using the gem
 
 - [Host integration](host-integration.md): set up the host app, optional gems, `Ltr.configure`, the `Ltr::Ubi` loader, services and environment variables.
-- [Run the pipelines from a host app](host-run-pipelines.md): AWS resources, pipeline calls from Ruby and deployment results.
 - [Rake tasks](rake-tasks.md): run the pipelines on a schedule.
 - [Inference](inference.md): rerank results with a trained model.
 - [Dataset enrichers](dataset-enrichers.md): join host-app features into the dataset.
 - [Label transformers](label-transformers.md): what label each built-in transformer writes, why `sqrt` is the default, why the per-query transformers make NDCG more sensitive to the order, and how to write your own.
 - [Logging UBI documents](ubi-logging.md): log searches and user actions with `Ltr::Ubi`, including the keys it writes, how to rename them, the timestamps it accepts, and which actions to send.
-- [Public API stability](public-api.md): the entry points that must not change, and the internal classes that may.
 
 ## Reference
 
@@ -32,11 +30,9 @@
 - [Data contracts](data-contracts.md)
 - [UBI documents](ubi-documents.md)
 - [Modelling dataset CSV](dataset-csv.md)
-- [Model and feature store files](model-files.md)
 - [Metrics](metrics.md)
 - [Relevance grades](relevance-grades.md)
 - [Aggregation engines](aggregation-engines.md)
-- [Dataset builder steps](dataset-builder-steps.md)
 - [Feature selection](feature-selection.md)
 - [Features](features.md)
 - [Errors](errors.md)

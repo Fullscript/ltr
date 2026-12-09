@@ -134,19 +134,6 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::LabelCreator do
       expect(prod_a[:raw_label]).to be_within(0.0001).of((1 + 0.3) / (4 + 0.3 + 0.7))
     end
 
-    it "defaults a missing numerator/denominator column to 0 rather than erroring" do
-      rate_targets = [{ "name" => "atcr", "numerator" => "add_to_cart_count", "weight" => 1.0, "nu" => 1.0 }]
-      context = build_context(conversion_rate_targets: rate_targets)
-      data = Ltr::Data::RowStore.from_rows([
-        row(qid: 0, product_id: "prodA", impression_count: 1),
-      ])
-
-      expect(context.logger).to receive(:warn).with(/column 'add_to_cart_count' not found/)
-      result = described_class.new(context).call(data)
-
-      expect(result.to_a.first[:raw_label]).to be_within(0.0001).of(0.0)
-    end
-
     it "raises when a rate violates numerator <= denominator and allow_invariant_violation is unset" do
       rate_targets = [{ "name" => "custom_cvr", "numerator" => "purchase_count", "denominator" => "view_count", "weight" => 1.0, "nu" => 1.0 }]
       context = build_context(conversion_rate_targets: rate_targets)

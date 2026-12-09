@@ -1,8 +1,6 @@
 # `lib/ltr`
 
-Implementation of the `ltr` gem: learning-to-rank pipelines for search result reranking. The code is loaded by `lib/ltr.rb`, which requires dependencies, sets up the Zeitwerk autoloader, and exposes the `Ltr.config` / `Ltr.configure` host-integration hooks. Everything under this directory lives in the `Ltr::` namespace.
-
-The gem is organised as three independent pipelines that share a single `Ltr::ConfigLoader` configuration — dataset aggregation, optimization, and training — plus the inference path used at query time. See `ARCHITECTURE.md` for the end-to-end architecture and `docs/index.md` for usage.
+This directory implements the `ltr` gem's learning-to-rank pipelines and reranking. It turns search behaviour into a dataset and trains a model to score search results. The three pipelines (dataset aggregation, optimization and training) all accept the same `Ltr::ConfigLoader` class. Each rake task loads its own config. The inference path reranks results at query time. A host runs `require "ltr"`, which loads `lib/ltr.rb` to set up the autoloader and `Ltr.configure`. The classes live in the `Ltr::` namespace. See `ARCHITECTURE.md` for the architecture and `docs/index.md` for usage.
 
 ## Subfolders
 
@@ -15,7 +13,7 @@ The gem is organised as three independent pipelines that share a single `Ltr::Co
 | `errors/` | The gem's own exception classes, all descending from `Ltr::Error`. |
 | `features/` | Feature engineering and encoding shared across training and inference (derived rank/relative-score features, feature transformation, encoders). |
 | `inference/` | Runtime reranking: a dispatcher that routes to either the SageMaker endpoint or the local reranker. |
-| `metrics/` | Ranking evaluation metrics (e.g. NDCG) and per-query score computation. |
+| `metrics/` | Ranking evaluation metrics and per-query score computation. |
 | `optimize/` | The optimization pipeline: greedy feature selection and Bayesian hyperparameter tuning (Gaussian process, search space, config persistence). |
 | `ssm/` | Reading and writing optimized features/hyperparameters to AWS SSM Parameter Store. |
 | `support/` | Small cross-cutting helpers: the `Callable` mixin, `PipelineResult` value object, and the gem version. |
@@ -25,4 +23,4 @@ The gem is organised as three independent pipelines that share a single `Ltr::Co
 
 | File | Purpose |
 |---|---|
-| `ubi.rb` | Pure builder methods (`Ltr::Ubi.query` / `.event`) that shape host-supplied arguments, and the caller's `Ltr::ConfigLoader` passed as `config:`, into `ubi_queries` / `ubi_events` document Hashes for logging — no datastore writes. |
+| `ubi.rb` | Builds query and event records from search data and a `Ltr::ConfigLoader`. `Ltr::Ubi.query` and `Ltr::Ubi.event` only return the records. The host writes them to its datastore. |

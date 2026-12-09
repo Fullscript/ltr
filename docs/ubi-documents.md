@@ -45,7 +45,7 @@ The loader reads events first, then the queries that those events name. The tabl
 | `query_id` | string | yes | The key that events join on. `dataset_builder.query_id_field` sets the key name and defaults to `query_id`. The pipeline drops a record with a missing or blank value. |
 | `user_query` | string | yes | The pipeline trims and lowercases it, and drops a record with a missing or blank value. |
 | `timestamp` | ISO8601 string | yes | `Ltr::Ubi.query` writes it as a UTC ISO8601 string. The loader does not filter queries by date. |
-| `query_attributes.scores` | object | yes | The keys are doc ids. Each value holds the scores for that doc, keyed by score name, with a number as each score. A text score is kept. A `true` score becomes 1 and a `false` score becomes 0. A score of `nil`, a hash or an array is left out. For example: `{"prodA": {"bm25_name": 0.9}}`. Both engines drop a record with no `query_attributes`, or with no `scores` hash in it. A `query_attributes` or `scores` that is present and not a hash raises `Ltr::InvalidDatasetError`. |
+| `query_attributes.scores` | object | yes | The keys are doc ids. Each value holds the scores for that doc, keyed by score name, with a number as each score. A text score is kept. A `true` score becomes 1 and a `false` score becomes 0. A score of `nil`, a hash or an array is left out. For example: `{"prodA": {"bm25_name": 0.9}}`. Both engines drop a record with no `query_attributes`, or with no `scores` hash in it, and log `` Skipped <n> ubi_queries record(s) with no `scores` ``. A `query_attributes` or `scores` that is present and not a hash raises `Ltr::InvalidDatasetError`. |
 | `query_response_hit_ids` | array of strings | yes | The hit ids. `dataset_builder.hit_ids_field` sets the key name and defaults to `query_response_hit_ids`. Both engines skip a record with no hit ids or an empty array. |
 | `application`, `client_id`, `query_response_id` | string | no | The dataset pipeline reads them only when `dataset_builder.additional_qid_fields` names them. |
 
@@ -53,7 +53,7 @@ The loader reads events first, then the queries that those events name. The tabl
 
 ### Additional rules for query documents
 
-- Give each search its own `query_id`. When records repeat a `query_id`, both engines keep only the newest one, and the events of that `query_id` count once. If the newest record has no hit ids, the `query_id` gives no rows.
+- Give each search its own `query_id`. When records repeat a `query_id`, both engines keep only the newest one, and the events of that `query_id` count once. Both log `Skipped <n> ubi_queries record(s) repeating an already-seen query_id; kept the newest record for each`. If the newest record has no hit ids, the `query_id` gives no rows.
 - Once per run, the pipeline logs one warning for the query records it skipped because they have no hit ids. The warning says how many records it skipped and lists the query ids of the first 10, for example `Skipped 3 ubi_queries record(s) with no query_response_hit_ids (first: q1, q2, q3)`. If no record is left, the run stops with an `ArgumentError`, because `dataset_builder.hit_ids_field` is probably wrong.
 - A query group holds the searches that share one `qid`. By default, two searches are in the same group when their `user_query` is the same. `dataset_builder.additional_qid_fields` lists more fields that must also match. For example, with `[market]`, "magnesium" searched in `US` and "magnesium" searched in `CA` are two different groups. It defaults to `[]`. Each field is read from the top level of the document, or else from the first doc's score object. The values compare as text, so `1` and `"1"` are one value. See [Config](config.md#dataset_builder).
 
@@ -61,7 +61,7 @@ The loader reads events first, then the queries that those events name. The tabl
 
 A reserved name is the name of a column that the gem writes into each row itself. The reserved names are `impression_count`, the `<action>_count` column of each cascade action, the `dataset_builder.doc_id_field` name, `qid`, `user_query`, `timestamp`, `original_position`, `query_length_tokens` and `bm25_fields_matched`.
 
-Both engines leave out a score with a reserved name and keep the gem's value. Each run logs one warning that names the scores left out.
+Both engines leave out a score with a reserved name and keep the gem's value. Each run logs one warning that names the scores left out. The warning covers a score that is a number, text or a boolean. A `nil`, hash or array score is left out as a feature anyway, so it gets no warning.
 
 ## Event documents
 

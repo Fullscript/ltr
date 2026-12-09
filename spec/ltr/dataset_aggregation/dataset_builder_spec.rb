@@ -1214,16 +1214,16 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder do
         end.to raise_error(ArgumentError, /UBI data must contain :events key/)
       end
 
-      it "raises when queries is empty" do
+      it "raises the no-rows error when queries is empty" do
         expect do
           Ltr::DatasetAggregation::DatasetBuilder.call(config, { queries: [], events: [{}] })
-        end.to raise_error(ArgumentError, /UBI queries cannot be empty/)
+        end.to raise_error(Ltr::InvalidDatasetError, /Aggregation produced no rows/)
       end
 
-      it "raises when events is empty" do
+      it "raises the no-rows error when events is empty" do
         expect do
           Ltr::DatasetAggregation::DatasetBuilder.call(config, { queries: [{}], events: [] })
-        end.to raise_error(ArgumentError, /UBI events cannot be empty/)
+        end.to raise_error(Ltr::InvalidDatasetError, /Aggregation produced no rows/)
       end
 
       it "raises when query_id_field is not a string" do
