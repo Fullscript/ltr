@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 - **Breaking:** Aggregation now raises `Ltr::InvalidDatasetError` when it finds no data. It used to raise `ArgumentError`. A host that rescues `ArgumentError` must rescue `Ltr::InvalidDatasetError` instead. Both engines now log the same aggregation warnings.
 - Both aggregation engines now write the dataset CSV columns in one fixed order. Added `Ltr::Data::RowStore#reorder_columns`.
 - Serving accepts a boolean feature value as 1 or 0, the same as training.

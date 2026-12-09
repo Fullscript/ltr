@@ -82,7 +82,7 @@ bundle exec ruby -e 'require "ltr"; puts Ltr::VERSION'
 Expect:
 
 ```text
-0.1.0
+0.2.0
 ```
 
 ## Start OpenSearch
