@@ -42,7 +42,6 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
   let(:read_sql) { "SELECT * FROM aggregate ORDER BY rowid" }
 
   before do
-    staging.create_schema!
     staging.db.execute(<<~SQL)
       CREATE TABLE aggregate (
         qid INTEGER, user_query TEXT, doc_id TEXT, original_position INTEGER,

@@ -23,8 +23,6 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
     ensure
       statement.close
     end
-    staging.db.execute("DROP TABLE staged_queries")
-
     logger.info("Loaded #{store.length} aggregated rows with #{store.keys.length} columns")
     store
   end
