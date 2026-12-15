@@ -30,7 +30,7 @@ Optional gems: add a line from this table for each feature you use. A call that 
 | Gemfile line | Needed for |
 |---|---|
 | `gem "opensearch-ruby", ">= 4.0.0.pre.beta.5", "< 5.a"` | Reading UBI queries and events from OpenSearch to build a dataset. |
-| `gem "sqlite3", "~> 2.0"` | The `sqlite` aggregation engine, selected by setting `dataset_builder.aggregation_engine` to `sqlite`. |
+| `gem "sqlite3", "~> 2.0"` | The `sqlite` aggregation engine, selected by setting `dataset_builder.aggregation_engine` to `sqlite`. It stages queries and events on disk for pulls that do not fit in memory. See [Aggregation engines](docs/aggregation-engines.md). |
 | `gem "aws-sdk-s3", "~> 1"` | Reading or writing datasets on S3, uploading SageMaker model archives and using the default S3 client. |
 | `gem "aws-sdk-ssm", "~> 1"` | Reading and writing SSM parameters when `ssm.enabled` is `true`. |
 | `gem "aws-sdk-sagemaker", "~> 1"` | Deploying a model to a SageMaker endpoint |

@@ -40,6 +40,9 @@ GROUP BY q.query_id;
 -- STATEMENT: index_agg_cutoff
 CREATE UNIQUE INDEX idx_agg_cutoff ON agg_cutoff(query_id);
 
+-- STATEMENT: drop_idx_staged_queries_qid_doc
+DROP INDEX idx_staged_queries_qid_doc;
+
 -- STATEMENT: agg_examined
 CREATE TABLE agg_examined AS
 SELECT
@@ -51,7 +54,6 @@ SELECT
   q.doc_id AS doc_id,
   q.timestamp AS timestamp,
   q.original_position AS original_position,
-  q.scores_json AS scores_json,
 <% if cascade_cutoff -%>
   1 AS impression_count
 <% else -%>
@@ -77,13 +79,11 @@ CREATE INDEX idx_agg_examined ON agg_examined(<%= qid_key_list %>, doc_id);
 -- A null, object or array score is left out as a feature anyway, so renaming it would not help.
 CREATE TABLE agg_shadowed_scores AS
 SELECT DISTINCT j.key AS name
-FROM agg_examined e,
-  json_each(CASE WHEN json_valid(e.scores_json) AND json_type(e.scores_json) = 'object' THEN e.scores_json ELSE '{}' END) j
+FROM agg_examined e
+JOIN staged_queries q ON q.rowid = e.source_position
+JOIN json_each(CASE WHEN json_valid(q.scores_json) AND json_type(q.scores_json) = 'object' THEN q.scores_json ELSE '{}' END) j
 WHERE j.key IN (<%= reserved_feature_literals %>)
   AND j.type IN ('integer', 'real', 'text', 'true', 'false');
-
--- STATEMENT: drop_staged_queries
-DROP TABLE staged_queries;
 
 -- STATEMENT: drop_staged_events
 DROP TABLE staged_events;
@@ -123,7 +123,7 @@ SELECT
 <% end -%>
   doc_id,
   original_position,
-  scores_json
+  source_position
 FROM (
   SELECT
 <% qid_key_columns.each do |column| -%>
@@ -131,7 +131,7 @@ FROM (
 <% end -%>
     doc_id,
     original_position,
-    scores_json,
+    source_position,
     row_number() OVER (
       PARTITION BY <%= qid_key_list %>, doc_id
       ORDER BY impression_count DESC, (timestamp IS NULL) ASC, timestamp DESC, source_position ASC
@@ -200,7 +200,7 @@ SELECT
 <% end -%>
   s.doc_id AS doc_id,
   l.original_position AS original_position,
-  l.scores_json AS scores_json,
+  q.scores_json AS scores_json,
   s.impression_count AS impression_count
 <% action_columns.each do |(_action, column)| -%>
   , s.<%= column %> AS <%= column %>
@@ -208,4 +208,5 @@ SELECT
 FROM agg_summed s
 JOIN agg_latest l ON <%= join_condition.call("l", "s", true) %>
 JOIN agg_qids qids ON <%= join_condition.call("qids", "s", false) %>
+JOIN staged_queries q ON q.rowid = l.source_position
 ORDER BY s.first_source_position;
