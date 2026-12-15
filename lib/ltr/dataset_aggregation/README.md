@@ -6,7 +6,7 @@ This directory builds a modelling dataset from User Behavior Insights (UBI) quer
 |---|---|
 | `dataset_builder/` | The step-by-step dataset builder — its shared `Context` value object and the ordered pipeline `steps/` that turn UBI data into a labelled `Rover::DataFrame`. |
 | `labels/` | Label transformers that map raw weighted labels onto the final `:label` scale used for training. |
-| `sql/` | SQL templates for the `sqlite` aggregation engine. |
+| `sql/` | SQL templates for the `sqlite` aggregation engine. The engine drops the query matching index after computing the cutoff. `agg_examined` and `agg_latest` carry the `staged_queries` row ID so that only `staged_queries` holds score text. |
 | `dataset_pipeline.rb` | Loads UBI data and builds the dataset with the chosen engine. Then it runs the optional host `dataset_enricher` and saves the dataset. Returns an `Ltr::PipelineResult`. |
 | `ubi_data_loader_base.rb` | Provides shared OpenSearch access and filters for both UBI loaders. Filters events to cascade actions. |
 | `ubi_data_loader.rb` | Loads UBI queries and the cascade-action events from OpenSearch in retrying, date-filtered batches (`ruby` engine). |
@@ -25,7 +25,7 @@ This directory builds a modelling dataset from User Behavior Insights (UBI) quer
 | `sqlite_query_stager.rb` | Pages the queries for those ids into `staged_queries`, guarding against repeated `query_id`s. |
 | `ubi_query_fields.rb` | Reads and validates query scores and extracts additional query group fields for both engines. |
 | `sqlite_aggregator.rb` | Renders and executes `sql/aggregate.sqlite.sql.erb` statement by statement. |
-| `aggregated_sqlite_loader.rb` | Streams the aggregate out of the staging database into an `Ltr::Data::RowStore`. |
+| `aggregated_sqlite_loader.rb` | Streams the aggregate into an `Ltr::Data::RowStore`. It reads the winning scores from `staged_queries` by row ID. |
 | `column_name.rb` | Checks config-derived column names (`ConfigValidator#validate_aggregation!` calls it) and quotes columns and path literals. |
 | `dataset_enricher.rb` | Base class for host-app subclasses that left-join features onto the dataset by `dataset_builder.doc_id_field`. Keeps text columns as strings for the pipeline to one-hot encode. |
 | `dataset_saver.rb` | Persists the finished dataset as gzipped CSV, locally or to S3, based on the configured path. |

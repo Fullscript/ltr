@@ -144,8 +144,12 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
     let(:dataset_builder_overrides) { { "cascade_cutoff" => false } }
 
     it "keeps a document below the deepest cascade action with zero impressions" do
-      expect(read_rows.map { |row| row.values_at("doc_id", "impression_count", "original_position") })
-        .to eq([["prodA", 2, 1], ["prodB", 1, 3], ["prodC", 0, 4]])
+      expect(read_rows.map { |row| row.values_at("doc_id", "impression_count", "original_position", "scores_json") })
+        .to eq([
+          ["prodA", 2, 1, '{"bm25_name":2.0}'],
+          ["prodB", 1, 3, '{"bm25_name":0.4}'],
+          ["prodC", 0, 4, '{"bm25_name":0.1}'],
+        ])
     end
 
     it "numbers query groups as with the cut-off on, and still skips a group with no cascade action" do
@@ -235,12 +239,46 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
   end
 
   describe "the staged tables" do
-    it "drops them all once the examined rows exist" do
+    it "drops the event and query id tables during aggregation" do
       read_sql
 
-      %w[staged_queries staged_events staged_query_ids agg_actions agg_examined].each do |table|
+      %w[staged_events staged_query_ids agg_actions agg_examined].each do |table|
         expect { db.execute("SELECT 1 FROM #{table}") }.to raise_error(SQLite3::SQLException, /no such table/)
       end
+    end
+
+    it "keeps score text only in staged_queries", :aggregate_failures do
+      examined_columns = nil
+      allow(Ltr.config.logger).to receive(:info) do |message|
+        examined_columns = db.table_info("agg_examined").pluck("name") if message.start_with?("Sqlite aggregation stage agg_examined:")
+      end
+
+      read_sql
+
+      latest_columns = db.table_info("agg_latest").pluck("name")
+      expect(examined_columns).to include("source_position")
+      expect(examined_columns).not_to include("scores_json")
+      expect(latest_columns).to include("source_position")
+      expect(latest_columns).not_to include("scores_json")
+      expect(db.table_info("staged_queries").pluck("name")).to include("scores_json")
+    end
+
+    it "loads the winning scores" do
+      sql = read_sql
+      expect(db.table_info("staged_queries")).not_to be_empty
+
+      rows = Ltr::DatasetAggregation::AggregatedSqliteLoader.call(staging, sql, context)
+
+      expect(rows.to_a.map { |row| row.values_at(:doc_id, :bm25_name) }).to eq([["prodA", 2.0], ["prodB", 0.4]])
+    end
+
+    it "loads the same aggregate on repeated calls" do
+      sql = read_sql
+      loader = Ltr::DatasetAggregation::AggregatedSqliteLoader.new(staging, sql, context)
+
+      first = loader.call.to_a
+      expect(loader.call.to_a).to eq(first)
+      expect(first.map { |row| row.values_at(:doc_id, :bm25_name) }).to eq([["prodA", 2.0], ["prodB", 0.4]])
     end
 
     it "logs their row counts before dropping them" do
