@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
+- SQLite aggregation uses less peak disk space by storing document scores once and dropping the query matching index after computing the cascade cutoff. Dataset rows are unchanged.
 
 ## [0.2.0] - 2026-12-09
 
