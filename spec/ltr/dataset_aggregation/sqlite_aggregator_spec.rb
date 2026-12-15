@@ -263,14 +263,22 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
       expect(db.table_info("staged_queries").pluck("name")).to include("scores_json")
     end
 
-    it "loads the winning scores before dropping staged_queries" do
+    it "loads the winning scores" do
       sql = read_sql
       expect(db.table_info("staged_queries")).not_to be_empty
 
       rows = Ltr::DatasetAggregation::AggregatedSqliteLoader.call(staging, sql, context)
 
       expect(rows.to_a.map { |row| row.values_at(:doc_id, :bm25_name) }).to eq([["prodA", 2.0], ["prodB", 0.4]])
-      expect(db.table_info("staged_queries")).to be_empty
+    end
+
+    it "loads the same aggregate on repeated calls" do
+      sql = read_sql
+      loader = Ltr::DatasetAggregation::AggregatedSqliteLoader.new(staging, sql, context)
+
+      first = loader.call.to_a
+      expect(loader.call.to_a).to eq(first)
+      expect(first.map { |row| row.values_at(:doc_id, :bm25_name) }).to eq([["prodA", 2.0], ["prodB", 0.4]])
     end
 
     it "logs their row counts before dropping them" do
