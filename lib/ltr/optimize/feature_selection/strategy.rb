@@ -52,12 +52,16 @@ class Ltr::Optimize::FeatureSelection::Strategy
     attr_reader :trial, :min_features, :complexity_penalty
 
     def sweep(features)
-      current, model = evaluate_with_model(features)
+      current, model = evaluate_all_features(features)
       best = current
       logger.info("Score with all #{features.size} features - Penalized score: #{best[:score].round(4)}, Raw score: #{best[:raw_score].round(4)}")
 
       while current[:features].size > min_features
-        current, model = evaluate_with_model(next_set(current[:features], model))
+        candidate, candidate_model = evaluate_with_model(next_set(current[:features], model))
+        break if candidate.nil?
+
+        current = candidate
+        model = candidate_model
         logger.info("#{current[:features].size} features - Penalized score: #{current[:score].round(4)}, Raw score: #{current[:raw_score].round(4)}")
 
         # `>=` keeps the smaller set when scores tie.
@@ -72,6 +76,11 @@ class Ltr::Optimize::FeatureSelection::Strategy
       raise NotImplementedError, "#{self.class} must implement #next_set"
     end
 
+    def evaluate_all_features(features)
+      evaluate_with_model(features) ||
+        raise(Ltr::Error, "No valid feature selection trial: the model on all #{features.size} features has non-finite XGBoost position bias")
+    end
+
     def evaluate(features)
       result, = evaluate_with_model(features)
       result
@@ -81,6 +90,9 @@ class Ltr::Optimize::FeatureSelection::Strategy
       raw_score, model = trial.call(features)
 
       [{ features: features, score: penalized(raw_score, features.size), raw_score: raw_score }, model]
+    rescue Ltr::Train::XgbTrainer::InvalidPositionBiasError => error
+      logger.warn("Rejected feature set #{features}: #{error.message}")
+      nil
     end
 
     def log_selection(result)

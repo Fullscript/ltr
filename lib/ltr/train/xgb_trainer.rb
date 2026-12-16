@@ -48,6 +48,7 @@ class Ltr::Train::XgbTrainer
     model.predict(dmatrix, ntree_limit: (best_iteration + 1) * settings.fetch(:num_parallel_tree))
   end
 
+  # Returns the cached settings read from the booster's saved config. Raises `InvalidPositionBiasError` for non-finite position bias.
   def self.booster_settings(model)
     BOOSTER_SETTINGS[model] ||= read_booster_settings(model)
   end
