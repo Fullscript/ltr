@@ -5,6 +5,8 @@
 class Ltr::Optimize::BayesianOptimizer
   extend Ltr::Callable
 
+  class RejectedTrial < StandardError; end
+
   DEFAULT_CONFIG = {
     candidates_per_iteration: 1000,
     noise_variance: 0.1,
@@ -46,6 +48,8 @@ class Ltr::Optimize::BayesianOptimizer
   end
 
   # `objective` takes a parameters hash and returns the number to minimize.
+  # It may raise `RejectedTrial` for parameters that cannot be scored.
+  # The optimizer then logs a warning, records a nil value in `:history`, and does not count the trial as a low-improvement iteration.
   # `options` must include `iterations`, `n_init` and `seed`. They also override the keys in `DEFAULT_CONFIG`.
   # See `validate!` for the checks. `seed` must be an integer.
   def initialize(objective:, param_space:, **options)
@@ -56,12 +60,12 @@ class Ltr::Optimize::BayesianOptimizer
     @config = DEFAULT_CONFIG.merge(options)
   end
 
-  # Runs `n_init` Latin hypercube points without the repeats, then up to `iterations` guided points.
-  # It stops early after `early_stopping_patience` guided points in a row with a very small expected improvement.
-  # It also stops when every point sampled for an iteration was already evaluated, so a guided point is never evaluated twice.
-  # The objective is minimized.
-  # Returns a hash with `:best_parameters`, `:best_value`, `:history` and `:iterations_run`.
-  # `:history` holds every evaluation. `:iterations_run` counts only the guided points.
+  # Runs `n_init` distinct Latin hypercube points, then up to `iterations` search iterations.
+  # Until there is a valid score, the search samples random points because the Gaussian process needs training data.
+  # It stops early after `early_stopping_patience` consecutive scored iterations with very small expected improvement.
+  # It also stops when every point sampled for an iteration was already tried.
+  # Returns `:best_parameters`, `:best_value`, `:history` and `:iterations_run`. Raises if no trial has a score.
+  # `:history` includes rejected trials with a nil value. `:iterations_run` excludes initial sampling.
   def call
     setup_optimization
     run_initial_sampling
@@ -72,14 +76,14 @@ class Ltr::Optimize::BayesianOptimizer
   private
 
     attr_reader :objective, :param_space, :config
-    attr_reader :search_space, :candidate_selector, :unit_vectors, :objective_values, :parameter_history, :evaluation_history
+    attr_reader :search_space, :candidate_selector, :unit_vectors, :objective_values, :tried_parameters, :evaluation_history
 
     def setup_optimization
       @search_space = Ltr::Optimize::SearchSpace.new(param_space, random_seed: config[:seed])
       @candidate_selector = Ltr::Optimize::CandidateSelector.new(search_space: search_space, config: config)
       @unit_vectors = []
       @objective_values = []
-      @parameter_history = []
+      @tried_parameters = Set.new
       @evaluation_history = []
 
       logger.info("Starting Bayesian optimization with #{config[:iterations]} iterations and #{config[:n_init]} initial random points...")
@@ -90,18 +94,31 @@ class Ltr::Optimize::BayesianOptimizer
       initial_points = search_space.latin_hypercube_sample(config[:n_init]).uniq
       @initial_evaluation_count = initial_points.size
       initial_points.each_with_index do |parameters, i|
-        value = objective.call(parameters)
-        store_evaluation(parameters, value)
-        logger.info("LHS init #{i + 1}/#{initial_points.size}: value = #{value.round(4)}, parameters = #{parameters}")
+        label = "LHS init #{i + 1}/#{initial_points.size}"
+        value = evaluate_trial(parameters, label)
+        next if value.nil?
+
+        logger.info("#{label}: value = #{value.round(4)}, parameters = #{parameters}")
       end
       logger.info("Initial sampling completed")
     end
 
-    def store_evaluation(parameters, value)
-      unit_vectors << search_space.to_unit_vector(parameters)
-      objective_values << value.to_f
-      parameter_history << parameters
+    def evaluate_trial(parameters, label)
+      value = objective_value(parameters, label)
+      tried_parameters << parameters
       evaluation_history << { parameters: parameters, value: value }
+      unless value.nil?
+        unit_vectors << search_space.to_unit_vector(parameters)
+        objective_values << value.to_f
+      end
+      value
+    end
+
+    def objective_value(parameters, label)
+      objective.call(parameters)
+    rescue RejectedTrial => error
+      logger.warn("#{label}: rejected parameters = #{parameters}: #{error.message}")
+      nil
     end
 
     def run_bayesian_iterations
@@ -109,13 +126,15 @@ class Ltr::Optimize::BayesianOptimizer
       stale_iterations = 0
 
       config[:iterations].times do |iteration_number|
-        max_ei = run_bayesian_iteration(iteration_number)
-        if max_ei.nil?
-          logger.info("Stopping: every sampled candidate point was already evaluated")
+        low_improvement = run_bayesian_iteration(iteration_number)
+        if low_improvement.nil?
+          logger.info("Stopping: every sampled candidate point was already tried")
           break
         end
 
-        if below_early_stopping_threshold?(max_ei)
+        next if low_improvement == :rejected
+
+        if low_improvement
           stale_iterations += 1
           if stale_iterations >= config[:early_stopping_patience]
             logger.info("Early stopping: max EI below relative threshold for #{stale_iterations} consecutive iterations")
@@ -130,16 +149,32 @@ class Ltr::Optimize::BayesianOptimizer
     end
 
     def run_bayesian_iteration(iteration_number)
-      maybe_optimize_hyperparameters(iteration_number)
-      parameters, max_ei = candidate_selector.select_next_point(
-        build_gaussian_process, objective_values.min, iteration_number, parameter_history
-      )
+      parameters, max_ei = next_point(iteration_number)
       return if parameters.nil?
 
-      value = objective.call(parameters)
-      store_evaluation(parameters, value)
-      log_iteration_result(iteration_number, parameters, value, max_ei)
-      max_ei
+      label = "Iteration #{iteration_number + 1}/#{config[:iterations]}"
+      value = evaluate_trial(parameters, label)
+      return :rejected if value.nil?
+
+      log_iteration_result(label, parameters, value, max_ei)
+      !max_ei.nil? && below_early_stopping_threshold?(max_ei)
+    end
+
+    def next_point(iteration_number)
+      return [random_untried_point, nil] if objective_values.empty?
+
+      maybe_optimize_hyperparameters(iteration_number)
+      candidate_selector.select_next_point(
+        build_gaussian_process, objective_values.min, iteration_number, tried_parameters
+      )
+    end
+
+    def random_untried_point
+      config[:candidates_per_iteration].times do
+        parameters = search_space.random_point
+        return parameters unless tried_parameters.include?(parameters)
+      end
+      nil
     end
 
     def maybe_optimize_hyperparameters(iteration_number)
@@ -167,18 +202,11 @@ class Ltr::Optimize::BayesianOptimizer
       )
     end
 
-    def log_iteration_result(iteration_number, parameters, value, max_ei)
-      current_best_index = argmin(objective_values)
-      current_best_value = objective_values[current_best_index]
+    def log_iteration_result(label, parameters, value, max_ei)
       previous_best_value = objective_values[0...-1].min || Float::INFINITY
-      is_new_best = current_best_value == value && value < previous_best_value
-
-      status = is_new_best ? " (NEW BEST!)" : ""
-      logger.info("Iteration #{iteration_number + 1}/#{config[:iterations]}: value = #{value.round(4)}, EI = #{max_ei.round(6)}, parameters = #{parameters}#{status}")
-    end
-
-    def argmin(array)
-      array.each_with_index.min_by { |value, _| value }[1]
+      status = (value < previous_best_value) ? " (NEW BEST!)" : ""
+      ei = max_ei&.round(6) || "n/a"
+      logger.info("#{label}: value = #{value.round(4)}, EI = #{ei}, parameters = #{parameters}#{status}")
     end
 
     def below_early_stopping_threshold?(max_ei)
@@ -189,18 +217,22 @@ class Ltr::Optimize::BayesianOptimizer
     end
 
     def return_final_results
-      best_index = argmin(objective_values)
-      total_evaluations = objective_values.length
+      best = evaluation_history.reject { |trial| trial[:value].nil? }.min_by { |trial| trial[:value].to_f }
+      raise "No valid hyperparameter trials remained after Bayesian optimization" unless best
+
+      best_parameters = best.fetch(:parameters)
+      best_value = best.fetch(:value).to_f
+      total_evaluations = evaluation_history.length
       iterations_run = total_evaluations - @initial_evaluation_count
 
       logger.info("Bayesian optimization complete!")
-      logger.info("Final best value: #{objective_values[best_index].round(4)}")
-      logger.info("Final best parameters: #{parameter_history[best_index]}")
+      logger.info("Final best value: #{best_value.round(4)}")
+      logger.info("Final best parameters: #{best_parameters}")
       logger.info("Total evaluations: #{total_evaluations} (#{iterations_run}/#{config[:iterations]} iterations)")
 
       {
-        best_parameters: parameter_history[best_index],
-        best_value: objective_values[best_index],
+        best_parameters: best_parameters,
+        best_value: best_value,
         history: evaluation_history,
         iterations_run: iterations_run,
       }

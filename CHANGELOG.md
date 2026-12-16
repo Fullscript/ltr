@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
+- `ltr:optimize` logs and skips feature selection and hyperparameter trials with non-finite XGBoost position bias. It fails if no valid trial remains, or if the model on all features is invalid. `ltr:train` rejects a final booster with non-finite position bias before deployment.
 
 ## [0.2.0] - 2026-12-09
 

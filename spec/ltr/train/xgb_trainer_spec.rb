@@ -38,7 +38,7 @@ RSpec.describe Ltr::Train::XgbTrainer do
     allow(Ltr::Data::DatasetLoader).to receive(:load).with(config).and_return(df)
     allow(Ltr::Data::Dataframe).to receive(:dmatrix_from_dataframe).and_return(dtrain, deval)
     allow(Ltr::Train::Utils).to receive(:filter_features).and_return(%i[feature1 feature2 feature3])
-    allow(described_class).to receive(:train_model).and_return(instance_double(XGBoost::Booster, best_iteration: nil))
+    allow(described_class).to receive(:train_model).and_return(instance_double(XGBoost::Booster, best_iteration: nil, save_config: "{}"))
   end
 
   describe ".train_model" do
@@ -363,6 +363,17 @@ RSpec.describe Ltr::Train::XgbTrainer do
 
         expect(described_class).to have_received(:train_model).once
         expect(booster.best_iteration + 1).to eq(booster.num_boosted_rounds)
+      end
+
+      it "rejects the final booster when it has non-finite position bias" do
+        hyperparameters.merge!("lambdarank_unbiased" => true, "n_estimators" => 1)
+        hyperparameters.delete("early_stopping_rounds")
+        dmatrix = XGBoost::DMatrix.new([[1.0], [0.0]], label: [1, 0])
+        dmatrix.group = [2]
+        dmatrix.send(:set_float_info, "base_margin", [20.0, 0.0])
+        allow(Ltr::Data::Dataframe).to receive(:dmatrix_from_dataframe).and_return(dmatrix)
+
+        expect { described_class.call(config) }.to raise_error(/XGBoost.*non-finite.*ti\+/)
       end
 
       it "trains once and returns the model as it is when early stopping is off" do
