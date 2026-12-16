@@ -33,10 +33,10 @@ class Ltr::Train::EvaluationCache
   # Returns a hash of metric spec to value, rounded to 4 places.
   # It reuses the DMatrix when called again with the same `features`.
   def evaluate(model, features)
+    exp_gain = Ltr::Train::XgbTrainer.booster_settings(model).fetch(:ndcg_exp_gain)
     preds = Ltr::Train::XgbTrainer.predict(model, dmatrix_for(features))
 
     grouped = Ltr::Data::Dataframe.group_by_qid(@qids, preds, @y_true)
-    exp_gain = ndcg_exp_gain(model)
     per_query_metrics = grouped.map do |pred, label|
       Ltr::Metrics::MetricScores.call(
         pred,
@@ -57,10 +57,6 @@ class Ltr::Train::EvaluationCache
   end
 
   private
-
-    def ndcg_exp_gain(model)
-      JSON.parse(model.save_config).dig("learner", "objective", "lambdarank_param", "ndcg_exp_gain") != "0"
-    end
 
     def resolve_min_relevance(grade, percentile)
       return grade unless grade.nil?

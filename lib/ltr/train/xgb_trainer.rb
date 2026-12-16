@@ -8,6 +8,10 @@ class Ltr::Train::XgbTrainer
   MAXIMIZED_EVAL_METRICS = %w[auc aucpr map ndcg pre recall].freeze
   RANKING_OBJECTIVE_PREFIX = "rank:"
   DEFAULT_N_ESTIMATORS = 100
+  BOOSTER_SETTINGS = ObjectSpace::WeakKeyMap.new
+  private_constant :BOOSTER_SETTINGS
+
+  class InvalidPositionBiasError < StandardError; end
 
   # Trains an XGBoost booster on `dtrain`, using `deval` as the eval set.
   # `hyperparameters` needs symbol keys. It reads `:n_estimators` (100 rounds when missing, with a warning), `:early_stopping_rounds`, `:eval_metric`, `:objective` and `:verbose_eval`.
@@ -37,16 +41,32 @@ class Ltr::Train::XgbTrainer
   # Predicts with every tree when the model has no `best_iteration`, which is the case without early stopping.
   # `ntree_limit` counts trees, so the rounds are multiplied by `num_parallel_tree`.
   def self.predict(model, dmatrix)
+    settings = booster_settings(model)
     best_iteration = model.best_iteration
     return model.predict(dmatrix) if best_iteration.nil?
 
-    model.predict(dmatrix, ntree_limit: (best_iteration + 1) * num_parallel_tree(model))
+    model.predict(dmatrix, ntree_limit: (best_iteration + 1) * settings.fetch(:num_parallel_tree))
   end
 
-  def self.num_parallel_tree(model)
-    JSON.parse(model.save_config).dig("learner", "gradient_booster", "gbtree_model_param", "num_parallel_tree").to_i
+  def self.booster_settings(model)
+    BOOSTER_SETTINGS[model] ||= read_booster_settings(model)
   end
-  private_class_method :num_parallel_tree
+
+  def self.read_booster_settings(model)
+    learner = JSON.parse(model.save_config, allow_nan: true).fetch("learner", {})
+    objective = learner.fetch("objective", {})
+    %w[ti+ tj-].each do |key|
+      next if Array(objective[key]).all?(&:finite?)
+
+      raise InvalidPositionBiasError, "XGBoost booster has non-finite position bias in #{key}"
+    end
+
+    {
+      num_parallel_tree: learner.dig("gradient_booster", "gbtree_model_param", "num_parallel_tree").to_i,
+      ndcg_exp_gain: objective.dig("lambdarank_param", "ndcg_exp_gain") != "0",
+    }.freeze
+  end
+  private_class_method :read_booster_settings
 
   # Returns true when `eval_metric` is in `MAXIMIZED_EVAL_METRICS`. A `@k` cutoff and a `-` suffix are ignored.
   # With no eval metric it returns true for any objective that starts with `rank:`, and false otherwise.
@@ -86,9 +106,10 @@ class Ltr::Train::XgbTrainer
     dtrain, deval = build_dmatrices(df, features, early_stopping_split)
 
     booster = train_model(dtrain, deval, hyperparameters)
+    final_booster = retrain_to_best_round(booster, dtrain, deval, hyperparameters)
+    self.class.booster_settings(final_booster)
     logger.info("XGBoost training completed successfully")
-
-    retrain_to_best_round(booster, dtrain, deval, hyperparameters)
+    final_booster
   end
 
   private

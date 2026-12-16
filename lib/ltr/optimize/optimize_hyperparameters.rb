@@ -132,6 +132,8 @@ class Ltr::Optimize::OptimizeHyperparameters
         score = evaluate_hyperparameters(candidate_params, dtrain, deval)
         # The Bayesian optimizer minimizes, but the metric is higher-is-better.
         -score
+      rescue Ltr::Train::XgbTrainer::InvalidPositionBiasError => error
+        raise Ltr::Optimize::BayesianOptimizer::RejectedTrial, error.message
       end
     end
 
