@@ -11,6 +11,7 @@
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
 - **Breaking:** SSM values for keys outside `optimization.hyperparameter_search_space` are no longer used, so training can use different values than before.
 - `ltr:optimize` logs and skips hyperparameter trials with non-finite XGBoost position bias. It fails if no valid trial remains. `ltr:train` rejects a final booster with non-finite position bias before deployment.
+- `ltr:optimize` logs and skips feature selection and hyperparameter trials with non-finite XGBoost position bias. It fails if no valid trial remains, or if the model on all features is invalid. `ltr:train` rejects a final booster with non-finite position bias before deployment.
 
 ## [0.2.0] - 2026-12-09
 

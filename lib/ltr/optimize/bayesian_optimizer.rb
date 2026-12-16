@@ -48,6 +48,8 @@ class Ltr::Optimize::BayesianOptimizer
   end
 
   # `objective` takes a parameters hash and returns the number to minimize.
+  # It may raise `RejectedTrial` for parameters that cannot be scored.
+  # The optimizer then logs a warning, records a nil value in `:history`, and does not count the trial as a low-improvement iteration.
   # `options` must include `iterations`, `n_init` and `seed`. They also override the keys in `DEFAULT_CONFIG`.
   # See `validate!` for the checks. `seed` must be an integer.
   def initialize(objective:, param_space:, **options)
@@ -130,6 +132,8 @@ class Ltr::Optimize::BayesianOptimizer
           break
         end
 
+        next if low_improvement == :rejected
+
         if low_improvement
           stale_iterations += 1
           if stale_iterations >= config[:early_stopping_patience]
@@ -150,7 +154,7 @@ class Ltr::Optimize::BayesianOptimizer
 
       label = "Iteration #{iteration_number + 1}/#{config[:iterations]}"
       value = evaluate_trial(parameters, label)
-      return false if value.nil?
+      return :rejected if value.nil?
 
       log_iteration_result(label, parameters, value, max_ei)
       !max_ei.nil? && below_early_stopping_threshold?(max_ei)

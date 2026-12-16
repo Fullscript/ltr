@@ -26,6 +26,31 @@ RSpec.describe Ltr::Optimize::BayesianOptimizer do
     end
   end
 
+  describe "#call when a trial is rejected" do
+    before do
+      allow($stdout).to receive(:puts)
+      allow(Ltr.config.logger).to receive(:warn)
+    end
+
+    it "does not reset the count of consecutive low-improvement iterations" do
+      calls = 0
+      objective = lambda do |params|
+        calls += 1
+        raise described_class::RejectedTrial, "bad booster" if calls == 4
+
+        -(params[:learning_rate] * params[:max_depth] * params[:n_estimators])
+      end
+
+      result = described_class.call(
+        param_space: param_space, objective: objective, iterations: 10, n_init: 2, seed: 1967,
+        early_stopping_patience: 2, early_stopping_threshold: 1e9
+      )
+
+      expect(result[:iterations_run]).to eq(3)
+      expect(result[:history].size).to eq(5)
+    end
+  end
+
   describe "#call with a space that has few possible points" do
     before { allow($stdout).to receive(:puts) }
 
