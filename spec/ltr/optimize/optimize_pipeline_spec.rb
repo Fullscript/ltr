@@ -259,12 +259,41 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
       end
 
       context "when SSM hyperparameters are loaded successfully", :aws_ssm do
+        it "merges SSM hyperparameters over the config before feature selection" do
+          config.hyperparameters["lambdarank_num_pair_per_sample"] = 8
+          allow(config).to receive(:hyperparameters=).and_call_original
+          selected_hyperparameters = nil
+          allow(Ltr::Optimize::OptimizeFeatures).to receive(:call) do |_dataset, cfg|
+            selected_hyperparameters = cfg.hyperparameters.dup
+            optimized_features
+          end
+
+          Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(selected_hyperparameters).to eq({
+            "lambdarank_num_pair_per_sample" => 8,
+            "learning_rate" => 0.05,
+            "max_depth" => 8,
+            "n_estimators" => 200,
+          })
+        end
+
         it "loads hyperparameters from SSM before optimization" do
           Ltr::Optimize::OptimizePipeline.call(config)
 
           expect(Ltr::Ssm::Loader).to have_received(:call).with(config, load_hyperparameters: true)
           expect(config).to have_received(:hyperparameters=).with(ssm_hyperparameters)
           expect(Ltr::Optimize::OptimizeFeatures).to have_received(:call)
+        end
+      end
+
+      context "when SSM returns null hyperparameters", :aws_ssm do
+        it "sets nil when SSM returns null" do
+          allow(Ltr::Ssm::Loader).to receive(:call).and_return({ hyperparameters: nil })
+
+          Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(config).to have_received(:hyperparameters=).with(nil)
         end
       end
 

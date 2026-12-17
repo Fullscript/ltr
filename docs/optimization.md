@@ -32,7 +32,7 @@ The metric is averaged over the query groups in the scoring split. [Metrics](met
 
 ## Feature selection
 
-The pipeline selects features before it searches for hyperparameters. It uses the current `model.hyperparameters` for feature selection. When `ssm.enabled` is `true`, it loads the hyperparameters from SSM first. If the parameter does not exist, it uses the config values.
+The pipeline selects features before it searches for hyperparameters. It uses `model.hyperparameters` for feature selection. When `ssm.enabled` is `true`, it first merges the SSM hyperparameters over the config values. SSM values win for matching keys, and config-only keys remain. The merge is shallow. If the SSM parameter does not exist, the pipeline uses the config values.
 
 [Feature selection](feature-selection.md) explains how to list candidates and choose a strategy. The candidate lists are separate from `search_time_features` and `feature_store.features`, which receive the chosen features.
 
