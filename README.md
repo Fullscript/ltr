@@ -56,7 +56,7 @@ Start with the local setup. It needs no AWS account.
 
 The gem needs UBI queries and events from OpenSearch: what users searched for and what they clicked. It builds a labelled dataset, picks features and hyperparameters, and trains an XGBoost ranking model. It uses the model to rerank search results.
 
-The steps run in order, and each step reads what the step before it wrote. When SSM is enabled, optimization and training merge its hyperparameters over the config's values. Their entry points share one `Ltr::ConfigLoader` configuration:
+The steps run in order, and each step reads what the step before it wrote. Their entry points share one `Ltr::ConfigLoader` configuration:
 
 | Pipeline | Entry point | What it does |
 |---|---|---|

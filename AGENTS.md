@@ -75,7 +75,6 @@ Only maintainers do these. Outside contributors leave them to the maintainers:
 - `Ltr::Ubi.query` and `Ltr::Ubi.event` take the model's `Ltr::ConfigLoader` as `config:` on each call. The gem holds no global loader, so a host with several models passes the loader of each one.
 - The gem reads no host constant except `Rails.logger`. A host sets `s3_client_builder` and `opensearch_connect_options_builder` through `Ltr.configure`. Without them the gem builds its own defaults.
 - Label transformers receive an `Ltr::Data::RowStore`. Use `Ltr::Data::RowStore.from_rows(rows)` when a spec starts with row hashes.
-- Optimization and training shallow-merge SSM hyperparameters over `model.hyperparameters`. SSM values win for matching keys.
 
 ## Testing
 
