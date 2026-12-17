@@ -501,6 +501,26 @@ RSpec.describe Ltr::Train::XgbTrainer do
           nthread: 4
         )
       end
+
+      it "merges SSM hyperparameters over the config for training" do
+        ssm_config.hyperparameters["lambdarank_num_pair_per_sample"] = 8
+
+        described_class.call(ssm_config)
+
+        expect(described_class).to have_received(:train_model).with(
+          dtrain,
+          deval,
+          {
+            lambdarank_num_pair_per_sample: 8,
+            learning_rate: 0.2,
+            n_estimators: 20,
+            early_stopping_rounds: 3,
+            max_depth: 6,
+          },
+          seed: 7,
+          nthread: 4
+        )
+      end
     end
 
     context "when SSM is enabled but features are missing" do
