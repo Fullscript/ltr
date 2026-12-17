@@ -259,6 +259,14 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
       end
 
       context "when SSM hyperparameters are loaded successfully", :aws_ssm do
+        it "loads hyperparameters from SSM before optimization" do
+          Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(Ltr::Ssm::Loader).to have_received(:call).with(config, load_hyperparameters: true)
+          expect(config).to have_received(:hyperparameters=).with(ssm_hyperparameters)
+          expect(Ltr::Optimize::OptimizeFeatures).to have_received(:call)
+        end
+
         it "merges SSM hyperparameters over the config before feature selection" do
           config.hyperparameters["lambdarank_num_pair_per_sample"] = 8
           allow(config).to receive(:hyperparameters=).and_call_original
@@ -276,14 +284,6 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
             "max_depth" => 8,
             "n_estimators" => 200,
           })
-        end
-
-        it "loads hyperparameters from SSM before optimization" do
-          Ltr::Optimize::OptimizePipeline.call(config)
-
-          expect(Ltr::Ssm::Loader).to have_received(:call).with(config, load_hyperparameters: true)
-          expect(config).to have_received(:hyperparameters=).with(ssm_hyperparameters)
-          expect(Ltr::Optimize::OptimizeFeatures).to have_received(:call)
         end
       end
 
