@@ -6,6 +6,6 @@ This directory reads and writes optimized settings in AWS Systems Manager (SSM) 
 
 | File | Purpose |
 |---|---|
-| `loader.rb` | `Ltr::Ssm::Loader` fetches optimized features and hyperparameters from SSM Parameter Store, returning only the requested parameters. |
+| `loader.rb` | `Ltr::Ssm::Loader` fetches optimized features and hyperparameters from SSM Parameter Store, returning only the requested parameters. It applies saved hyperparameters for searched keys and warns when an ignored value differs from the config. |
 | `parameter_paths.rb` | `Ltr::Ssm::ParameterPaths::KEYS` lists the `ssm` config keys that the loader, saver and config validator use. `missing_value?` says which values may be an empty list. |
 | `saver.rb` | `Ltr::Ssm::Saver` persists optimized features and hyperparameters to SSM Parameter Store with the `Intelligent-Tiering` tier so subsequent training runs can reuse them. |
