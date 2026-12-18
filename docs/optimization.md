@@ -32,7 +32,7 @@ The metric is averaged over the query groups in the scoring split. [Metrics](met
 
 ## Feature selection
 
-Feature selection starts with `model.hyperparameters`. When `ssm.enabled` is `true`, a saved SSM value replaces the config value only if its key is in `optimization.hyperparameter_search_space`. All other values come from the config. If the SSM parameter is missing, feature selection uses only config hyperparameters.
+Feature selection starts with `model.hyperparameters` and omits unset (`null`) values. When `ssm.enabled` is `true`, a saved SSM value replaces the config value only if its key is in `optimization.hyperparameter_search_space`. All other values come from the config. If the SSM parameter is missing, feature selection uses only config hyperparameters.
 
 [Feature selection](feature-selection.md) explains how to list candidates and choose a strategy. The candidate lists are separate from `search_time_features` and `feature_store.features`, which receive the chosen features.
 

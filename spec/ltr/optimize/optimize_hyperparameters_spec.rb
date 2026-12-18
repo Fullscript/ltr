@@ -297,6 +297,15 @@ RSpec.describe Ltr::Optimize::OptimizeHyperparameters do
       expect(dataset.split_cache).to have_received(:dmatrix).with("train", ["feature1", "feature2"])
       expect(dataset.split_cache).to have_received(:dmatrix).with("val", ["feature1", "feature2"])
     end
+
+    it "omits null base hyperparameters without SSM" do
+      base_config.hyperparameters = { "early_stopping_rounds" => nil, "objective" => "rank:ndcg" }
+
+      result = optimizer.call
+
+      expect(result).to include(objective: "rank:ndcg", learning_rate: 0.15)
+      expect(result).not_to have_key(:early_stopping_rounds)
+    end
   end
 
   describe "input validation" do

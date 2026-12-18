@@ -97,7 +97,7 @@ class Ltr::Train::XgbTrainer
 
     def load_features_and_hyperparameters
       features, hyperparameters = config.ssm_enabled? ? features_and_hyperparameters_from_ssm : features_and_hyperparameters_from_config
-      [features, hyperparameters.transform_keys(&:to_sym)]
+      [features, Ltr::Optimize::BaseHyperparameters.prepare(hyperparameters)]
     end
 
     def features_and_hyperparameters_from_ssm
