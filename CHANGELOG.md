@@ -4,6 +4,9 @@
 
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
 - SQLite aggregation uses less peak disk space by storing document scores once and dropping the query matching index after computing the cascade cutoff. Dataset rows are unchanged.
+- **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier.
+- Clarified that rank and relative score use candidates from one search request. Added `RequestScores` to the aggregation directory map.
+- Added dataset builder coverage for downsampling and distinct `query_type` groups with request features.
 
 ## [0.2.0] - 2026-12-09
 

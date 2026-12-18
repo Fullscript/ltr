@@ -26,6 +26,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteUbiDataLoader, :opensearch, :sqlit
       Ltr::ConfigLoader,
       seed: 123,
       debug_mode?: false,
+      feature_engineering: [],
       custom_filters: nil,
       dataset_aggregation: { "staging_root" => "staging", "sqlite" => {} },
       hit_ids_field: hit_ids_field,

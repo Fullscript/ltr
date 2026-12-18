@@ -81,7 +81,11 @@ CREATE TABLE agg_shadowed_scores AS
 SELECT DISTINCT j.key AS name
 FROM agg_examined e
 JOIN staged_queries q ON q.rowid = e.source_position
-JOIN json_each(CASE WHEN json_valid(q.scores_json) AND json_type(q.scores_json) = 'object' THEN q.scores_json ELSE '{}' END) j
+JOIN json_each(CASE
+  WHEN NOT json_valid(q.scores_json) THEN NULL
+  WHEN json_type(q.scores_json) = 'object' THEN q.scores_json
+  WHEN json_type(q.scores_json, '$[0]') = 'object' THEN json_extract(q.scores_json, '$[0]')
+END) j
 WHERE j.key IN (<%= reserved_feature_literals %>)
   AND j.type IN ('integer', 'real', 'text', 'true', 'false');
 

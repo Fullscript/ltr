@@ -13,11 +13,13 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
     ]
   end
   let(:doc_id_field) { "product_id" }
+  let(:feature_engineering) { [] }
   let(:config) do
     instance_double(
       Ltr::ConfigLoader,
       seed: 123,
       debug_mode?: false,
+      feature_engineering: feature_engineering,
       dataset_aggregation: { "staging_root" => "staging", "sqlite" => {} },
       hit_ids_field: "query_response_hit_ids",
       query_id_field: "query_id",
@@ -110,6 +112,22 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
 
     it "yields no score columns rather than failing" do
       expect(store.to_a.first[:bm25_fields_matched]).to eq(0)
+    end
+  end
+
+  context "with rank enabled and a mix of bundled and plain payloads" do
+    let(:feature_engineering) { %w[rank] }
+    let(:aggregate_rows) do
+      [
+        [0, "red shoes", "prodA", 1, '[{"bm25_name":2,"bm25_name_rank":42,"bm25_name_relative_score":0.7,"bm25_ghost_rank":9,"view_count":99},{"bm25_name_rank":2}]', 1, 1, 0],
+        [0, "red shoes", "prodB", 2, '{"bm25_name":"9","bm25_name_rank":42}', 1, 0, 0],
+      ]
+    end
+
+    it "uses only the generated rank and counts BM25 families from raw scores" do
+      expect(store.to_a.first).to include(bm25_name: 2, bm25_name_rank: 2, bm25_name_relative_score: 0.7, bm25_fields_matched: 2, view_count: 1)
+      expect(store.to_a.second).to include(bm25_name: "9", bm25_name_rank: nil, bm25_fields_matched: 1)
+      expect(store.keys).not_to include(:bm25_ghost_rank)
     end
   end
 

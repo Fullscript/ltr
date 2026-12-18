@@ -16,7 +16,7 @@ This is the master list of the terms the docs use, and the glossary on each page
 | Data split | One of `train`, `val` and `test`. Every row for a `user_query` goes into the same split. |
 | DCG, IDCG | Discounted Cumulative Gain adds up each document's gain times `1 / log2(rank + 1)`. IDCG is the DCG of the best possible (or Ideal) order for the query. |
 | Deploy | The last step of `ltr:train`, which saves the trained model so it can rerank searches. `deploy.enabled` sends it to a SageMaker endpoint when the metric passes `deploy.minimum_metric_value`. `deploy.local` saves it to `deploy.local_path` when the metric passes the same minimum. |
-| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates for the same query. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
+| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates in one search request. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
 | Feature | A named number that describes one candidate, such as `bm25_name` or `purchase_count`. For each candidate, the model reads one value for each feature it uses. |
 | Feature list | The names of the features the model reads, in order. Training picks the list and saves it in the model file. |
 | Feature store | A table of feature-store values that deploy ships with the model when `feature_store.include_in_deployment` is `true`. Inference looks up a value in it by feature name and doc id, only when the request fields have no value for that feature. |

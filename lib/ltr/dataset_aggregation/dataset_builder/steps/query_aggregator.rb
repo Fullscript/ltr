@@ -6,6 +6,8 @@ class Ltr::DatasetAggregation::DatasetBuilder
     def initialize(context)
       @context = context
       @shadowed_scores = Set.new
+      methods = context.config.feature_engineering
+      @request_scores = Ltr::DatasetAggregation::RequestScores.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
     end
 
     # Returns a row store with a row for each document at or above the deepest position that has a cascade action.
@@ -71,11 +73,12 @@ class Ltr::DatasetAggregation::DatasetBuilder
         scores_by_doc = Ltr::DatasetAggregation::UbiQueryFields.scores_by_doc(
           data, query_id_field: context.query_id_field
         ) || {}
+        generated_by_doc = @request_scores&.derive(scores_by_doc.slice(*display_positions.keys))
         rows = display_positions.filter_map do |doc_id, position|
           examined = position <= cutoff_position
           next if context.cascade_cutoff && !examined
 
-          build_doc_row(data, qid, doc_id, position, examined, capped_counts_by_doc[doc_id], scores_by_doc[doc_id])
+          build_doc_row(data, qid, doc_id, position, examined, capped_counts_by_doc[doc_id], scores_by_doc[doc_id], generated_by_doc&.[](doc_id))
         end
 
         [rows, display_positions.size]
@@ -107,12 +110,12 @@ class Ltr::DatasetAggregation::DatasetBuilder
         context.cascade_actions.any? { |action| capped_counts[action].to_i > 0 }
       end
 
-      def build_doc_row(data, qid, doc_id, position, examined, capped_counts, scores)
+      def build_doc_row(data, qid, doc_id, position, examined, capped_counts, scores, generated)
         doc_features = create_base_doc_features(qid, data["user_query"], data["timestamp"], doc_id)
         doc_features[:original_position] = position
         doc_features[:impression_count] = examined ? 1 : 0
         add_action_counts!(doc_features, capped_counts)
-        add_scores!(doc_features, scores)
+        add_scores!(doc_features, scores, generated)
         doc_features
       end
 
@@ -134,13 +137,14 @@ class Ltr::DatasetAggregation::DatasetBuilder
         end
       end
 
-      def add_scores!(doc_features, scores)
+      def add_scores!(doc_features, scores, generated)
         columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(scores) do |name, _|
           next false unless context.reserved_feature?(name)
 
           shadowed_scores << name.to_sym
           true
         end
+        @request_scores&.merge_columns!(columns, generated)
         columns.each do |name, score_value|
           doc_features[name] = score_value
           context.feature_names << name

@@ -40,23 +40,6 @@ class Ltr::Features::FeatureEngineering
       name.start_with?(BM25_FEATURE_PREFIX) || ADDITIONAL_ENGINEERED_FEATURES.include?(name)
     end
 
-    # Adds the configured derived columns to each query's rows in place and returns the same data.
-    # Only columns that pass `engineerable?` get derived columns. Rows are grouped by `:qid`.
-    # A value that is nil or NaN is a missing score. Its derived values are NaN and it does not change the other rows. When methods are configured, `aggregated_data` must be a `Ltr::Data::RowStore`.
-    def engineer_features(aggregated_data, config)
-      methods = config.feature_engineering
-      return aggregated_data if methods.blank?
-
-      raise ArgumentError, "Aggregated data must be a RowStore" unless aggregated_data.is_a?(Ltr::Data::RowStore)
-
-      engineerable_features = aggregated_data.keys.select { |feature| engineerable?(feature) }
-      return aggregated_data if engineerable_features.empty?
-
-      engineer_by_qid(aggregated_data, engineerable_features, methods)
-
-      aggregated_data
-    end
-
     # Adds the derived fields that `feature_names` asks for to each inference item in place and returns the items.
     # An item without a `fields` list gets no new fields, and its score is missing.
     # A base field an item lacks, or holds as nil, is a missing score.
@@ -108,42 +91,17 @@ class Ltr::Features::FeatureEngineering
       end
     end
 
+    # Internal. Scores must be floats or nil. Both nil and NaN denote a missing score.
+    def compute_method(method, scores)
+      case method
+      when "rank"
+        compute_rank(scores)
+      when "relative_score"
+        compute_relative_score(scores)
+      end
+    end
+
     private
-
-      def engineer_by_qid(row_store, engineerable_features, methods)
-        row_indices_by_qid = Hash.new { |groups, qid| groups[qid] = [] }
-        row_store.length.times { |index| row_indices_by_qid[row_store.row_at(index)[:qid]] << index }
-
-        row_indices_by_qid.each_value do |row_indices|
-          rows = row_indices.map { |index| row_store.row_at(index) }
-          apply_engineering_methods(rows, engineerable_features, methods)
-          rows.zip(row_indices) { |row, index| row_store.merge_row(index, row) }
-        end
-      end
-
-      def apply_engineering_methods(query_docs, engineerable_features, methods)
-        engineerable_features.each do |feature_name|
-          scores = query_docs.map { |doc| doc[feature_name]&.to_f }
-
-          methods.each do |method|
-            derived_name = :"#{feature_name}_#{method}"
-            derived_values = compute_method(method, scores)
-
-            query_docs.each_with_index do |doc, idx|
-              doc[derived_name] = derived_values[idx]
-            end
-          end
-        end
-      end
-
-      def compute_method(method, scores)
-        case method
-        when "rank"
-          compute_rank(scores)
-        when "relative_score"
-          compute_relative_score(scores)
-        end
-      end
 
       # Ties share the lowest rank (1, 2, 2, 4). Scores that are zero or negative get -1. A missing score gets NaN.
       def compute_rank(scores)

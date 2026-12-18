@@ -6,7 +6,7 @@ This page explains how a host app reranks search results with a trained model. I
 
 | Term | Meaning |
 |---|---|
-| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates for the same query. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
+| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates in one search request. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
 | Feature store | A table of feature-store values that deploy ships with the model when `feature_store.include_in_deployment` is `true`. Inference looks up a value in it by feature name and doc id, only when the request fields have no value for that feature. |
 | Feature transform | A `log1p`, `sqrt` or `z_score` step that `feature_transformations` applies to a feature column. Inference repeats the same steps on every value in the request fields. |
 | Host app | The app that runs the search in OpenSearch, logs it to UBI and calls the gem to rerank the results. |
