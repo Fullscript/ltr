@@ -32,7 +32,6 @@ class Ltr::DatasetAggregation::DatasetFinalizer
     data = append_negatives(data, negatives)
     data = Ltr::DatasetAggregation::DatasetBuilder::DatasetFilters.new(context).filter_queries_below_min_documents(data)
     data = Ltr::Features::FeatureEncoder.new(context).call(data)
-    data = apply_feature_engineering(data)
 
     data = Ltr::DatasetAggregation::DatasetBuilder::SplitAssigner.new(context).call(data)
     data = add_behavioural_features(data)
@@ -104,10 +103,6 @@ class Ltr::DatasetAggregation::DatasetFinalizer
       negatives.add_column(:label, default: 0.0)
       logger.info("Appended #{negatives.length} label-0 negatives to #{data.length} labelled records")
       data.concat(negatives)
-    end
-
-    def apply_feature_engineering(aggregated_data)
-      Ltr::Features::FeatureEngineering.engineer_features(aggregated_data, config)
     end
 
     def add_behavioural_features(data)
