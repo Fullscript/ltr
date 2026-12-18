@@ -334,6 +334,18 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
 
           expect(config).to have_received(:hyperparameters=).with(ssm_hyperparameters.transform_keys(&:to_s))
         end
+
+        it "warns about ignored SSM keys and logs the applied count for optimization" do
+          config.optimization.fetch("hyperparameter_search_space").delete("n_estimators")
+          config.hyperparameters["n_estimators"] = 10
+          ssm_hyperparameters["gamma"] = 1
+          allow(Ltr.config.logger).to receive(:warn)
+
+          Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(Ltr.config.logger).to have_received(:warn).with("Ignored SSM hyperparameters outside the search space: n_estimators=10, gamma=(not set)")
+          expect(Ltr.config.logger).to have_received(:info).with("Applied 2 SSM hyperparameters")
+        end
       end
 
       context "when SSM returns null hyperparameters", :aws_ssm do

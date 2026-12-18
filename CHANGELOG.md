@@ -8,6 +8,7 @@
 - **Breaking:** Optimization and training use saved SSM hyperparameters only for keys in `optimization.hyperparameter_search_space`. Other keys come from `model.hyperparameters`.
 - `ltr:optimize` omits unset (`null`) base hyperparameters when it saves the optimized values.
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
+- Optimization and training warn about ignored SSM hyperparameters and log how many were applied. When a tuned key is removed from the search space, its config value is used and the next optimize writes that value to SSM. Move any SSM value you want to keep outside the search space into `model.hyperparameters`.
 
 ## [0.2.0] - 2026-12-09
 

@@ -11,7 +11,16 @@ class Ltr::Ssm::Loader
   def self.merge_hyperparameters(config, stored_hyperparameters)
     search_space = config.optimization["hyperparameter_search_space"] || {}
     searched_keys = search_space.keys.map(&:to_s)
-    config.hyperparameters.transform_keys(&:to_s).merge(stored_hyperparameters.transform_keys(&:to_s).slice(*searched_keys))
+    config_values = config.hyperparameters.transform_keys(&:to_s)
+    stored_values = stored_hyperparameters.transform_keys(&:to_s)
+    applied = stored_values.slice(*searched_keys)
+    ignored_keys = stored_values.keys - searched_keys
+    if ignored_keys.any?
+      ignored = ignored_keys.map { |key| "#{key}=#{config_values.key?(key) ? config_values[key].inspect : "(not set)"}" }
+      Ltr.config.logger.warn("Ignored SSM hyperparameters outside the search space: #{ignored.join(", ")}")
+    end
+    Ltr.config.logger.info("Applied #{applied.size} SSM hyperparameters")
+    config_values.merge(applied)
   end
 
   def initialize(config, load_all_features: false, load_feature_store_features: false, load_hyperparameters: false)
