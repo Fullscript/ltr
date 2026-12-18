@@ -77,6 +77,6 @@ The pipeline writes the chosen values to the override config file when there is 
 | `search_time_features` | The chosen search-time features and derived search-time features. |
 | `feature_store.features` | The chosen feature-store features. |
 | `optimized_features` | The full chosen feature list. |
-| `model.hyperparameters` | The full hyperparameter mapping, including keys that were not searched. |
+| `model.hyperparameters` | The full hyperparameter mapping, including keys that were not searched. Unset (`null`) values are omitted. |
 
 When `ssm.enabled` is `true`, the pipeline also saves the full feature list, the feature-store feature list and the hyperparameters as JSON in SSM. Each value replaces the old value at its configured path. Training reads these values from SSM. [Config](config.md#ssm) lists the paths.

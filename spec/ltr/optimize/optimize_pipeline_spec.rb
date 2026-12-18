@@ -313,6 +313,47 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
           expect(Ltr::Optimize::OptimizeHyperparameters).to have_received(:call)
         end
       end
+
+      context "when a base hyperparameter is null", :aws_ssm do
+        let(:config_content) do
+          super().merge(
+            "model" => {
+              "hyperparameters" => {
+                "early_stopping_rounds" => nil,
+                "n_estimators" => 2,
+                "objective" => "rank:ndcg",
+                "verbose_eval" => false,
+              },
+            },
+            "evaluation" => { "min_relevance_grade" => 1 },
+            "optimization" => {
+              "metric_to_optimize" => "ndcg",
+              "iterations" => 1,
+              "n_init" => 1,
+              "hyperparameter_search_space" => { "learning_rate" => { "min" => 0.01, "max" => 0.1 } },
+            }
+          )
+        end
+
+        it "saves the optimized result to YAML and SSM" do
+          ssm_client = allow_real_config_and_ssm_writes
+          ssm_client.stub_responses(:get_parameter, parameter: { value: { "learning_rate" => 0.05 }.to_json })
+          allow(Ltr::Ssm::Loader).to receive(:call).and_call_original
+          allow(Ltr::Optimize::OptimizeHyperparameters).to receive(:call).and_call_original
+
+          result = Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(result[:ssm_saved]).to be(true)
+          saved = ssm_writes(ssm_client).fetch("/ltr/optimization/hyperparameters")
+          expect(saved).to match({
+            "learning_rate" => be_between(0.01, 0.1),
+            "n_estimators" => 2,
+            "objective" => "rank:ndcg",
+            "verbose_eval" => false,
+          })
+          expect(YAML.safe_load_file(config_file.path).dig("model", "hyperparameters")).to eq(saved)
+        end
+      end
     end
 
     context "with missing required columns" do
