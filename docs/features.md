@@ -73,7 +73,7 @@ The modelling CSV also has three columns that the gem computes itself: `original
 
 ## Rank and relative score
 
-A raw BM25 score depends on the query, so a score of 9 can be high for one query and low for another. `feature_engineering` adds two search-time features that compare a document's score with the scores of the other candidates for the same query:
+A raw BM25 score depends on the query, so a score of 9 can be high for one query and low for another. `feature_engineering` adds two search-time features that compare a document's score with the scores of the other candidates in the same search request:
 
 ```yaml
 feature_engineering:
@@ -82,7 +82,7 @@ feature_engineering:
 ```
 
 - `rank` is the document's position when the candidates are sorted by score, with 1 for the highest. Equal scores share the smaller rank, so the ranks run 1, 2, 2, 4. A score of zero or below gets `-1`. A missing score gets `NaN`, and it does not change the other candidates' ranks. A score is missing when the value is `nil` or `NaN`, or when the candidate has no such field.
-- `relative_score` is the score divided by the highest score for the query, rounded to 3 decimal places. Training and the local reranker compute it in Ruby. The SageMaker endpoint computes it in Python. A ratio that is exactly halfway between two 3-place values in decimal, such as `1 / 16` (`0.0625`) or `3 / 400` (`0.0075`), rounds up in Ruby and can round down in Python. On those ratios the endpoint can differ by `0.001`. If the highest score is zero or below, every document with a score gets `0.0`. The highest score is taken over the present scores only. A missing score gets `NaN`.
+- `relative_score` is the score divided by the highest score in the request, rounded to 3 decimal places. Training and the local reranker compute it in Ruby. The SageMaker endpoint computes it in Python. A ratio that is exactly halfway between two 3-place values in decimal, such as `1 / 16` (`0.0625`) or `3 / 400` (`0.0075`), rounds up in Ruby and can round down in Python. On those ratios the endpoint can differ by `0.001`. If the highest score is zero or below, every document with a score gets `0.0`. The highest score is taken over the present scores only. A missing score gets `NaN`.
 
 The table applies both methods to made-up `bm25_name` scores for the query magnesium.
 

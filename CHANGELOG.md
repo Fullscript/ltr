@@ -11,6 +11,7 @@
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
 - **Breaking:** SSM values for keys outside `optimization.hyperparameter_search_space` are no longer used, so training can use different values than before.
 - **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier.
+- Clarified that rank and relative score use candidates from one search request. Added `RequestScores` to the aggregation directory map.
 
 ## [0.2.0] - 2026-12-09
 
