@@ -7,7 +7,7 @@ This page explains how `ltr:optimize` chooses features for a model. It compares 
 | Term | Meaning |
 |---|---|
 | Data split | One of `train`, `val` and `test`. Every row for a `user_query` goes into the same split. |
-| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates for the same query. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
+| Derived search-time feature | A `_rank` or `_relative_score` column that compares a document's score with the other candidates in one search request. `feature_engineering` names the methods, `rank` and `relative_score`. The gem recomputes the columns at inference. |
 | Feature | A named number that describes one candidate, such as `bm25_name` or `purchase_count`. For each candidate, the model reads one value for each feature it uses. |
 | Feature-store feature | A value that describes the document for every query, such as `purchase_count`. `feature_store.features` lists them. Inference takes the value from the request fields, or from the feature store when the request has none. |
 | Hyperparameter | A training setting that the model does not learn from the data, such as `max_depth` or `learning_rate`. The config keeps them under `model.hyperparameters`. `ltr:optimize` searches for better values. |

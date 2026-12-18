@@ -73,7 +73,7 @@ The table lists the feature settings. [Features](features.md) explains what the 
 |---|---|---|---|
 | `search_time_features` | List of names | `[]` | Lists search-time features. The example config lists `relevancy`, `bm25_name` and `bm25_description`. |
 | `optimized_features` | List of names | No default | Lists the feature names that `ltr:optimize` chose. |
-| `feature_engineering` | List | `[]` | Set `rank`, `relative_score` or both to add derived search-time features. The example config sets both. |
+| `feature_engineering` | List | `[]` | Set `rank`, `relative_score` or both to add derived search-time features per logged request before filtering and downsampling. The example config sets both. |
 
 When `optimized_features` is missing or empty, training uses `search_time_features`, the feature engineering names and `feature_store.features`. Run `ltr:optimize` again after you change `search_time_features` or `feature_store.features`, so this list stays current. [Features](features.md#which-features-the-model-reads) explains how training picks its list, including when SSM is on.
 
