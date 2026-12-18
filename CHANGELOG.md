@@ -5,6 +5,7 @@
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
 - **Breaking:** Optimization and training merge SSM hyperparameters over `model.hyperparameters`. Config-only keys remain, and SSM values win for matching keys.
 - SQLite aggregation uses less peak disk space by storing document scores once and dropping the query matching index after computing the cascade cutoff. Dataset rows are unchanged.
+- **Breaking:** Optimization and training use saved SSM hyperparameters only for keys in `optimization.hyperparameter_search_space`. Other keys come from `model.hyperparameters`.
 - `ltr:optimize` omits unset (`null`) base hyperparameters when it saves the optimized values.
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
 

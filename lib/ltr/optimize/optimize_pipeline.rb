@@ -10,7 +10,7 @@ class Ltr::Optimize::OptimizePipeline
   end
 
   # Selects features, then tunes hyperparameters on the selected features.
-  # When SSM is enabled, its hyperparameters override matching config keys before the search starts.
+  # When SSM is enabled, its hyperparameters override config values only for searched keys.
   # Then it rewrites the config file, and saves to SSM when SSM is enabled.
   # Returns a `Ltr::PipelineResult` with `features`, `hyperparameters` and `ssm_saved`.
   def call
@@ -83,8 +83,10 @@ class Ltr::Optimize::OptimizePipeline
       Ltr::OptionalDependency.require!("aws-sdk-ssm", feature: "SSM parameters")
       begin
         result = Ltr::Ssm::Loader.call(config, load_hyperparameters: true)
-        config.hyperparameters = result[:hyperparameters]&.then { |params| config.hyperparameters.merge(params) }
-        logger.info("Using SSM hyperparameters for optimization")
+        config.hyperparameters = result[:hyperparameters]&.then do |params|
+          Ltr::Ssm::Loader.merge_hyperparameters(config, params)
+        end
+        logger.info("Loaded SSM hyperparameters for optimization")
       rescue Aws::SSM::Errors::ParameterNotFound
         logger.info("No SSM hyperparameters found, using config values")
       end

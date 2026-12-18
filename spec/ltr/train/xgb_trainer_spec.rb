@@ -473,6 +473,13 @@ RSpec.describe Ltr::Train::XgbTrainer do
           "early_stopping_rounds" => 3,
         },
         ssm_enabled?: true,
+        optimization: {
+          "hyperparameter_search_space" => {
+            "learning_rate" => { "min" => 0.1, "max" => 0.3 },
+            "n_estimators" => { "min" => 10, "max" => 30 },
+            "max_depth" => { "min" => 3, "max" => 8 },
+          },
+        },
         seed: 7,
         nthread: 4
       )
@@ -517,21 +524,47 @@ RSpec.describe Ltr::Train::XgbTrainer do
         )
       end
 
-      it "merges SSM hyperparameters over the config for training" do
+      it "applies SSM values only for searched keys before training" do
+        ssm_config.optimization.fetch("hyperparameter_search_space").delete("n_estimators")
         ssm_config.hyperparameters["lambdarank_num_pair_per_sample"] = 8
+        ssm_loader_result[:hyperparameters]["gamma"] = 1
 
         described_class.call(ssm_config)
 
         expect(described_class).to have_received(:train_model).with(
           dtrain,
           deval,
-          {
-            lambdarank_num_pair_per_sample: 8,
-            learning_rate: 0.2,
-            n_estimators: 20,
-            early_stopping_rounds: 3,
-            max_depth: 6,
-          },
+          { early_stopping_rounds: 3, lambdarank_num_pair_per_sample: 8, learning_rate: 0.2, max_depth: 6, n_estimators: 10 },
+          seed: 7,
+          nthread: 4
+        )
+      end
+
+      it "normalizes config and SSM keys before applying searched overrides" do
+        ssm_config.hyperparameters[:learning_rate] = 0.15
+        ssm_loader_result[:hyperparameters][:max_depth] = ssm_loader_result[:hyperparameters].delete("max_depth")
+
+        described_class.call(ssm_config)
+
+        expect(described_class).to have_received(:train_model).with(
+          dtrain,
+          deval,
+          hash_including(learning_rate: 0.2, max_depth: 6),
+          seed: 7,
+          nthread: 4
+        )
+      end
+
+      it "uses config hyperparameters and SSM features when the search space is absent" do
+        allow(ssm_config).to receive(:optimization).and_return({})
+
+        described_class.call(ssm_config)
+
+        expect(Ltr::Train::Utils).to have_received(:filter_features).with(df, %i[feature1 feature2 feature4], "training")
+        expect(described_class).to have_received(:train_model).with(
+          dtrain,
+          deval,
+          { early_stopping_rounds: 3, learning_rate: 0.1, n_estimators: 10 },
           seed: 7,
           nthread: 4
         )
