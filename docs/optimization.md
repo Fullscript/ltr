@@ -32,7 +32,7 @@ The metric is averaged over the query groups in the scoring split. [Metrics](met
 
 ## Feature selection
 
-The pipeline selects features before it searches for hyperparameters. It uses `model.hyperparameters` for feature selection. When `ssm.enabled` is `true`, it first merges the SSM hyperparameters over the config values. SSM values win for matching keys, and config-only keys remain. The merge is shallow. If the SSM parameter does not exist, the pipeline uses the config values.
+The pipeline selects features before it searches for hyperparameters. It uses `model.hyperparameters` for feature selection and omits unset (`null`) values. When `ssm.enabled` is `true`, it first merges the SSM hyperparameters over the config values. SSM values win for matching keys, and config-only keys remain. The merge is shallow. If the SSM parameter does not exist, the pipeline uses the config values.
 
 [Feature selection](feature-selection.md) explains how to list candidates and choose a strategy. The candidate lists are separate from `search_time_features` and `feature_store.features`, which receive the chosen features.
 
@@ -77,6 +77,6 @@ The pipeline writes the chosen values to the override config file when there is 
 | `search_time_features` | The chosen search-time features and derived search-time features. |
 | `feature_store.features` | The chosen feature-store features. |
 | `optimized_features` | The full chosen feature list. |
-| `model.hyperparameters` | The full hyperparameter mapping, including keys that were not searched. |
+| `model.hyperparameters` | The full hyperparameter mapping, including keys that were not searched. Unset (`null`) values are omitted. |
 
 When `ssm.enabled` is `true`, the pipeline also saves the full feature list, the feature-store feature list and the hyperparameters as JSON in SSM. Each value replaces the old value at its configured path. Training reads these values from SSM. [Config](config.md#ssm) lists the paths.

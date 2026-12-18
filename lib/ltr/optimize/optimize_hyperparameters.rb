@@ -30,7 +30,7 @@ class Ltr::Optimize::OptimizeHyperparameters
     @early_stopping_split = dataset.early_stopping_split
     @optimization_split = dataset.optimization_split
     @config = config
-    @base_hyperparameters = config.hyperparameters.transform_keys(&:to_sym).except(:seed).freeze
+    @base_hyperparameters = Ltr::Optimize::BaseHyperparameters.prepare(config.hyperparameters).except(:seed).freeze
     @features = get_features_to_optimize(features).freeze
     raise ArgumentError, "features must not be empty" if @features.empty?
 
@@ -40,6 +40,7 @@ class Ltr::Optimize::OptimizeHyperparameters
   end
 
   # Runs the Bayesian search and returns the base hyperparameters merged with the best sampled values.
+  # A nil base value is unset. Omitting it lets the result be saved to YAML.
   # The keys are symbols. The metric is maximized by minimizing its negative.
   # `iterations` and `n_init` default to 50 and 5. The seed is the top-level `seed`.
   def call
