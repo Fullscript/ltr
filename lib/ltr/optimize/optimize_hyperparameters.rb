@@ -30,7 +30,7 @@ class Ltr::Optimize::OptimizeHyperparameters
     @early_stopping_split = dataset.early_stopping_split
     @optimization_split = dataset.optimization_split
     @config = config
-    @base_hyperparameters = config.hyperparameters.transform_keys(&:to_sym).except(:seed).compact.freeze
+    @base_hyperparameters = Ltr::Optimize::BaseHyperparameters.prepare(config.hyperparameters).except(:seed).freeze
     @features = get_features_to_optimize(features).freeze
     raise ArgumentError, "features must not be empty" if @features.empty?
 
