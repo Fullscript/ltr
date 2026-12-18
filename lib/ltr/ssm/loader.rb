@@ -7,6 +7,13 @@ class Ltr::Ssm::Loader
 
   HTTP_READ_TIMEOUT_SECONDS = 0.5
 
+  # Limits SSM overrides to searched keys so edits to other config values take effect without updating SSM.
+  def self.merge_hyperparameters(config, stored_hyperparameters)
+    search_space = config.optimization["hyperparameter_search_space"] || {}
+    searched_keys = search_space.keys.map(&:to_s)
+    config.hyperparameters.transform_keys(&:to_s).merge(stored_hyperparameters.transform_keys(&:to_s).slice(*searched_keys))
+  end
+
   def initialize(config, load_all_features: false, load_feature_store_features: false, load_hyperparameters: false)
     @ssm_config = config.ssm
     @requested = { all_features: load_all_features, feature_store_features: load_feature_store_features, hyperparameters: load_hyperparameters }

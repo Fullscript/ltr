@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
-- **Breaking:** Optimization and training merge SSM hyperparameters over `model.hyperparameters`. Config-only keys remain, and SSM values win for matching keys.
+- **Breaking:** Optimization and training use saved SSM hyperparameters only for keys in `optimization.hyperparameter_search_space`. Other keys come from `model.hyperparameters`.
 - `ltr:optimize` omits unset (`null`) base hyperparameters when it saves the optimized values.
 
 ## [0.2.0] - 2026-12-09

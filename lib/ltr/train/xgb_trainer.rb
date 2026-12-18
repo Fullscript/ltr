@@ -63,7 +63,7 @@ class Ltr::Train::XgbTrainer
     @df = df
   end
 
-  # Loads the dataset when none was passed. When SSM is enabled, loads features from SSM and merges its hyperparameters over the config.
+  # Loads the dataset when none was passed. When SSM is enabled, loads features from SSM and applies SSM hyperparameters only for searched keys.
   # Features missing from the dataframe are dropped. Raises `ArgumentError` when SSM is enabled but has no features or hyperparameters.
   # Trains on the train split, with the early stopping split as the eval set.
   # When `early_stopping_rounds` is set and the best round is before the last round, trains again for `best_iteration + 1` rounds with early stopping off, so the returned booster holds no rounds past the best one.
@@ -109,7 +109,7 @@ class Ltr::Train::XgbTrainer
       raise ArgumentError, "SSM is enabled but hyperparameters not found in SSM" if hyperparameters.nil?
 
       logger.info("Successfully loaded from SSM: #{features.length} features, #{hyperparameters.keys.length} hyperparameters")
-      [features, config.hyperparameters.merge(hyperparameters)]
+      [features, Ltr::Ssm::Loader.merge_hyperparameters(config, hyperparameters)]
     end
 
     def load_from_ssm

@@ -39,6 +39,11 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
         "metric_to_optimize" => "ndcg",
         "complexity_penalty" => 0.01,
         "min_features" => 1,
+        "hyperparameter_search_space" => {
+          "learning_rate" => { "min" => 0.01, "max" => 0.1 },
+          "max_depth" => { "min" => 3, "max" => 8 },
+          "n_estimators" => { "min" => 10, "max" => 200 },
+        },
       },
       "ssm" => ssm_config,
     }
@@ -267,8 +272,10 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
           expect(Ltr::Optimize::OptimizeFeatures).to have_received(:call)
         end
 
-        it "merges SSM hyperparameters over the config before feature selection" do
-          config.hyperparameters["lambdarank_num_pair_per_sample"] = 8
+        it "applies SSM values only for searched keys before feature selection" do
+          config.optimization.fetch("hyperparameter_search_space").delete("n_estimators")
+          config.hyperparameters.merge!("n_estimators" => 10, "lambdarank_num_pair_per_sample" => 8)
+          ssm_hyperparameters["gamma"] = 1
           allow(config).to receive(:hyperparameters=).and_call_original
           selected_hyperparameters = nil
           allow(Ltr::Optimize::OptimizeFeatures).to receive(:call) do |_dataset, cfg|
@@ -282,8 +289,17 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
             "lambdarank_num_pair_per_sample" => 8,
             "learning_rate" => 0.05,
             "max_depth" => 8,
-            "n_estimators" => 200,
+            "n_estimators" => 10,
           })
+        end
+
+        it "normalizes config and SSM keys before applying searched overrides" do
+          config.hyperparameters[:learning_rate] = 0.08
+          ssm_hyperparameters[:max_depth] = ssm_hyperparameters.delete("max_depth")
+
+          Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(config).to have_received(:hyperparameters=).with(ssm_hyperparameters.transform_keys(&:to_s))
         end
       end
 

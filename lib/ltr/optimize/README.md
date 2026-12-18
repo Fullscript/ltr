@@ -1,6 +1,6 @@
 # `lib/ltr/optimize`
 
-This directory selects model features and tunes XGBoost hyperparameters. It reads the modelling dataset and config. When `ssm.enabled` is `true`, it merges SSM hyperparameters over the config values. It writes the selected values to the config file and, when enabled, SSM. Call `Ltr::Optimize::OptimizePipeline.call(config)` or run `ltr:optimize`. The classes live in the `Ltr::Optimize::` namespace. [Optimization](../../../docs/optimization.md) explains the search.
+This directory selects model features and tunes XGBoost hyperparameters. It reads the modelling dataset and config. When `ssm.enabled` is `true`, it uses saved SSM hyperparameters only for keys in `optimization.hyperparameter_search_space`. It writes the selected values to the config file and, when enabled, SSM. Call `Ltr::Optimize::OptimizePipeline.call(config)` or run `ltr:optimize`. The classes live in the `Ltr::Optimize::` namespace. [Optimization](../../../docs/optimization.md) explains the search.
 
 ## Subfolders
 

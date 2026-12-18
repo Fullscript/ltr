@@ -146,7 +146,7 @@ flowchart TB
 | Step | Class | What it does |
 |---|---|---|
 | 1 | `Ltr::Data::DatasetLoader` | Reads the modelling CSV. |
-| 2 | `Ltr::Ssm::Loader` | Runs only when `ssm.enabled` is `true`. The pipeline merges the saved SSM hyperparameters over the config values. If the SSM parameter is missing, the config values stay. |
+| 2 | `Ltr::Ssm::Loader` | Runs only when `ssm.enabled` is `true`. The pipeline uses saved values only for keys in `optimization.hyperparameter_search_space`. If the SSM parameter is missing, it uses the config values. |
 | 3 | `OptimizeFeatures` | Runs the strategy in `optimization.feature_selection.strategy`. The strategies are in `lib/ltr/optimize/feature_selection/`. |
 | 4 | `OptimizeHyperparameters` | Runs `BayesianOptimizer` on the chosen features. |
 | 5 | `ConfigLoader#save!` | Rewrites the feature and hyperparameter sections of the config file. |
@@ -185,7 +185,7 @@ flowchart TB
 | Step | Class | What it does |
 |---|---|---|
 | 1 | `Ltr::Data::DatasetLoader` | Reads the modelling CSV. |
-| 2 | `XgbTrainer` | Trains the model. When `ssm.enabled` is `true`, it reads features from SSM and merges SSM hyperparameters over the config values. It raises when SSM is enabled but has no features or hyperparameters. |
+| 2 | `XgbTrainer` | Trains the model. When `ssm.enabled` is `true`, it reads features from SSM and uses saved hyperparameters only for keys in `optimization.hyperparameter_search_space`. It raises when SSM is enabled but has no features or hyperparameters. |
 | 3 | `XgbEvaluator` | Computes the metrics in `evaluation.metrics` on the evaluation split. |
 | 4 | `OptimizationSplitReport` | Scores the optimization split and logs the gap to the evaluation scores when the splits differ. |
 | 5 | `Ltr::Train::DeployGate` and `SagemakerDeployer` | Skips the SageMaker deploy when `deploy.enabled` is `false`. Otherwise deploys to SageMaker when the `deploy.metric` score is at least `deploy.minimum_metric_value`. |
