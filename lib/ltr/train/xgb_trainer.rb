@@ -108,7 +108,7 @@ class Ltr::Train::XgbTrainer
       raise ArgumentError, "SSM is enabled but all_features not found in SSM" if features.nil?
       raise ArgumentError, "SSM is enabled but hyperparameters not found in SSM" if hyperparameters.nil?
 
-      logger.info("Successfully loaded from SSM: #{features.length} features, #{hyperparameters.keys.length} hyperparameters")
+      logger.info("Successfully loaded from SSM: #{features.length} features")
       [features, Ltr::Ssm::Loader.merge_hyperparameters(config, hyperparameters)]
     end
 

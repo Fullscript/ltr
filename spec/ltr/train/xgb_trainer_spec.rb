@@ -554,6 +554,39 @@ RSpec.describe Ltr::Train::XgbTrainer do
           nthread: 4
         )
       end
+
+      it "warns about ignored SSM keys and logs the applied count" do
+        ssm_config.optimization.fetch("hyperparameter_search_space").delete("n_estimators")
+        ssm_loader_result[:hyperparameters]["gamma"] = 1
+        allow(Ltr.config.logger).to receive(:warn)
+        allow(Ltr.config.logger).to receive(:info)
+
+        described_class.call(ssm_config)
+
+        expect(Ltr.config.logger).to have_received(:warn).with("Ignored SSM hyperparameters outside the search space: n_estimators=10, gamma=(not set)")
+        expect(Ltr.config.logger).to have_received(:info).with("Applied 2 SSM hyperparameters")
+      end
+
+      it "logs zero applied SSM keys when the search space is absent" do
+        allow(ssm_config).to receive(:optimization).and_return({})
+        allow(Ltr.config.logger).to receive(:warn)
+        allow(Ltr.config.logger).to receive(:info)
+
+        described_class.call(ssm_config)
+
+        expect(Ltr.config.logger).to have_received(:warn).with("Ignored SSM hyperparameters outside the search space: learning_rate=0.1, n_estimators=10, max_depth=(not set)")
+        expect(Ltr.config.logger).to have_received(:info).with("Applied 0 SSM hyperparameters")
+      end
+
+      it "logs all applied SSM keys without an ignored-key warning" do
+        allow(Ltr.config.logger).to receive(:warn)
+        allow(Ltr.config.logger).to receive(:info)
+
+        described_class.call(ssm_config)
+
+        expect(Ltr.config.logger).not_to have_received(:warn).with(/Ignored SSM hyperparameters/)
+        expect(Ltr.config.logger).to have_received(:info).with("Applied 3 SSM hyperparameters")
+      end
     end
 
     context "when SSM is enabled but features are missing" do
