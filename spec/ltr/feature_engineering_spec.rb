@@ -82,6 +82,24 @@ RSpec.describe Ltr::Features::FeatureEngineering do
     end
   end
 
+  describe ".compute_method" do
+    it "ranks ties with gaps and distinguishes nonpositive scores from missing scores" do
+      values = described_class.compute_method("rank", [5.0, 5.0, 2.0, 0.0, -2.0, nil, Float::NAN])
+
+      expect(values).to match([1, 1, 3, -1, -1, be_nan, be_nan])
+    end
+
+    it "divides only present scores by the maximum and rounds to three places" do
+      values = described_class.compute_method("relative_score", [6.0, 2.0, 0.0, -3.0, nil, Float::NAN])
+
+      expect(values).to match([1.0, 0.333, 0.0, -0.5, be_nan, be_nan])
+    end
+
+    it "uses zero for every present relative score when no score is positive" do
+      expect(described_class.compute_method("relative_score", [0.0, -2.0, nil])).to match([0.0, 0.0, be_nan])
+    end
+  end
+
   describe ".engineer_features" do
     include_context "tmp_file_helper"
 

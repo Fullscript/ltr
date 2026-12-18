@@ -108,6 +108,16 @@ class Ltr::Features::FeatureEngineering
       end
     end
 
+    # Internal. Scores must be floats or nil. Both nil and NaN denote a missing score.
+    def compute_method(method, scores)
+      case method
+      when "rank"
+        compute_rank(scores)
+      when "relative_score"
+        compute_relative_score(scores)
+      end
+    end
+
     private
 
       def engineer_by_qid(row_store, engineerable_features, methods)
@@ -133,15 +143,6 @@ class Ltr::Features::FeatureEngineering
               doc[derived_name] = derived_values[idx]
             end
           end
-        end
-      end
-
-      def compute_method(method, scores)
-        case method
-        when "rank"
-          compute_rank(scores)
-        when "relative_score"
-          compute_relative_score(scores)
         end
       end
 
