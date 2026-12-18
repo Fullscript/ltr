@@ -375,6 +375,21 @@ RSpec.describe Ltr::Train::XgbTrainer do
         expect(booster.num_boosted_rounds).to eq(5)
         expect(booster.best_iteration).to be_nil
       end
+
+      it "omits null hyperparameters when training from config" do
+        hyperparameters["max_depth"] = nil
+        hyperparameters["n_estimators"] = 2
+        hyperparameters.delete("early_stopping_rounds")
+
+        booster = described_class.call(config)
+
+        expect(booster.num_boosted_rounds).to eq(2)
+        expect(described_class).to have_received(:train_model).with(
+          real_dmatrix, real_dmatrix,
+          { objective: "rank:ndcg", eval_metric: "ndcg@10", learning_rate: 0.5, n_estimators: 2 },
+          seed: 7, nthread: 4
+        )
+      end
     end
 
     context "when the dataset has a val split" do
