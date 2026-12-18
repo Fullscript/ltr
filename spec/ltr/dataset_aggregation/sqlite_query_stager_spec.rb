@@ -5,11 +5,13 @@ require "spec_helper"
 RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
   include_context "tmp_file_helper"
 
+  let(:feature_engineering) { [] }
   let(:config) do
     instance_double(
       Ltr::ConfigLoader,
       seed: 123,
       debug_mode?: false,
+      feature_engineering: feature_engineering,
       dataset_aggregation: { "staging_root" => "staging", "sqlite" => {} },
       hit_ids_field: "query_response_hit_ids",
       query_id_field: "query_id",
@@ -41,6 +43,61 @@ RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
 
       flags = staging.db.execute("SELECT query_id, has_hit_ids FROM staged_query_ids").to_h { |row| [row["query_id"], row["has_hit_ids"]] }
       expect(flags).to eq("with" => 1, "without" => 0)
+    end
+
+    context "with numeric scores on displayed and undisplayed documents" do
+      let(:scores) do
+        {
+          "a" => { "bm25_name" => 2 },
+          "b" => { "bm25_name" => 4, "is_mobile" => true },
+          "c" => { "bm25_name" => "8" },
+          "undisplayed" => { "bm25_name" => 10 },
+        }
+      end
+      let(:query) do
+        {
+          "query_id" => "s1",
+          "user_query" => "Shoes",
+          "timestamp" => "2025-01-01T10:00:00Z",
+          "query_response_hit_ids" => %w[a b b c],
+          "query_attributes" => { "scores" => scores },
+        }
+      end
+
+      def stage_request
+        staging.create_schema!
+        stager = described_class.new(
+          staging: staging, context: context, batch_size: 10, logger: Ltr.config.logger,
+          fetch: ->(_slice_query_ids, _search_after) { [[query], nil] }
+        )
+        stager.stage_queries(["s1"])
+        staging.db.execute("SELECT doc_id, original_position, scores_json FROM staged_queries ORDER BY rowid")
+      end
+
+      [
+        [%w[rank], { "bm25_name_rank" => 2 }, { "bm25_name_rank" => 1 }],
+        [%w[relative_score], { "bm25_name_relative_score" => 0.5 }, { "bm25_name_relative_score" => 1.0 }],
+        [%w[rank relative_score], { "bm25_name_rank" => 2, "bm25_name_relative_score" => 0.5 },
+          { "bm25_name_rank" => 1, "bm25_name_relative_score" => 1.0 }],
+      ].each do |methods, a_values, b_values|
+        context "with #{methods.join(" and ")} enabled" do
+          let(:feature_engineering) { methods }
+
+          it "stores request values alongside the unchanged raw scores only where they exist" do
+            rows = stage_request.map do |row|
+              [row["doc_id"], row["original_position"], JSON.parse(row["scores_json"])]
+            end
+
+            expect(rows).to eq([["a", 1, [scores.fetch("a"), a_values]], ["b", 2, [scores.fetch("b"), b_values]], ["c", 4, scores.fetch("c")]])
+          end
+        end
+      end
+
+      it "keeps plain raw JSON when no methods are configured" do
+        expect(stage_request.map { |row| row["scores_json"] }).to eq([
+          '{"bm25_name":2}', '{"bm25_name":4,"is_mobile":true}', '{"bm25_name":"8"}'
+        ])
+      end
     end
 
     it "warns about a record with no scores" do

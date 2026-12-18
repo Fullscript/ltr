@@ -18,6 +18,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
       Ltr::ConfigLoader,
       seed: 123,
       debug_mode?: false,
+      feature_engineering: [],
       dataset_aggregation: { "staging_root" => "staging", "sqlite" => {} },
       hit_ids_field: "query_response_hit_ids",
       query_id_field: "query_id",
@@ -99,6 +100,22 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
       row = read_rows.first
 
       expect(row.values_at("impression_count", "view_count", "purchase_count")).to all(be_an(Integer))
+    end
+  end
+
+  describe "shadowed scores in a bundle" do
+    let(:staged_queries) do
+      super().tap do |rows|
+        rows[0][-1] = '[{"view_count":99},{"qid":42}]'
+        rows[1][-1] = '"not an object"'
+        rows[3][-1] = "{invalid"
+      end
+    end
+
+    it "finds only reserved names from raw scores, even if that request loses" do
+      read_sql
+
+      expect(db.execute("SELECT name FROM agg_shadowed_scores").pluck("name")).to eq(["view_count"])
     end
   end
 
