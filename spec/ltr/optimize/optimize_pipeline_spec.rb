@@ -343,7 +343,7 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
 
           Ltr::Optimize::OptimizePipeline.call(config)
 
-          expect(Ltr.config.logger).to have_received(:warn).with("Ignored SSM hyperparameters outside the search space: n_estimators=10, gamma=(not set)")
+          expect(Ltr.config.logger).to have_received(:warn).with("Ignored SSM hyperparameters outside the search space: n_estimators: ssm=200 config=10, gamma: ssm=1 config=(not set)")
           expect(Ltr.config.logger).to have_received(:info).with("Applied 2 SSM hyperparameters")
         end
       end
