@@ -78,9 +78,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
           examined = position <= cutoff_position
           next if context.cascade_cutoff && !examined
 
-          doc_features = build_doc_row(data, qid, doc_id, position, examined, capped_counts_by_doc[doc_id])
-          add_scores!(doc_features, scores_by_doc[doc_id], generated_by_doc&.[](doc_id))
-          doc_features
+          build_doc_row(data, qid, doc_id, position, examined, capped_counts_by_doc[doc_id], scores_by_doc[doc_id], generated_by_doc&.[](doc_id))
         end
 
         [rows, display_positions.size]
@@ -112,11 +110,12 @@ class Ltr::DatasetAggregation::DatasetBuilder
         context.cascade_actions.any? { |action| capped_counts[action].to_i > 0 }
       end
 
-      def build_doc_row(data, qid, doc_id, position, examined, capped_counts)
+      def build_doc_row(data, qid, doc_id, position, examined, capped_counts, scores, generated)
         doc_features = create_base_doc_features(qid, data["user_query"], data["timestamp"], doc_id)
         doc_features[:original_position] = position
         doc_features[:impression_count] = examined ? 1 : 0
         add_action_counts!(doc_features, capped_counts)
+        add_scores!(doc_features, scores, generated)
         doc_features
       end
 
