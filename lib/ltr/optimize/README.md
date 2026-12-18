@@ -16,6 +16,7 @@ This directory selects model features and tunes XGBoost hyperparameters. It read
 | `optimize_features.rb` | Runs the configured `feature_selection/` strategy over the optimization features, owning the feature list and the shared evaluation cache. |
 | `optimization_dataset.rb` | Holds the dataset and the resolved early stopping and optimization splits for one run. |
 | `optimize_hyperparameters.rb` | Tunes XGBoost hyperparameters via `BayesianOptimizer` over the configured search space, scoring candidates on the optimization split. |
+| `base_hyperparameters.rb` | Prepares base hyperparameters for both optimization stages, omitting unset values. |
 | `bayesian_optimizer.rb` | Gaussian-process-based Bayesian optimization over a bounded search space using expected improvement, with early stopping and local refinement. |
 | `candidate_selector.rb` | Draws global and local candidates for one iteration, scores them with `ExpectedImprovement` and returns the best one that was not evaluated yet, or `nil` when all were. |
 | `expected_improvement.rb` | The expected improvement score and the normal pdf/cdf it uses. |

@@ -6,6 +6,7 @@
 - **Breaking:** Optimization and training merge SSM hyperparameters over `model.hyperparameters`. Config-only keys remain, and SSM values win for matching keys.
 - SQLite aggregation uses less peak disk space by storing document scores once and dropping the query matching index after computing the cascade cutoff. Dataset rows are unchanged.
 - `ltr:optimize` omits unset (`null`) base hyperparameters when it saves the optimized values.
+- Feature selection also omits unset (`null`) base hyperparameters before training.
 
 ## [0.2.0] - 2026-12-09
 

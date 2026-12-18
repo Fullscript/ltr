@@ -59,7 +59,7 @@ class Ltr::Optimize::OptimizeFeatures
     end
 
     def select_features
-      @hyperparameters = @hyperparameters.transform_keys(&:to_sym).merge(verbose_eval: false)
+      @hyperparameters = Ltr::Optimize::BaseHyperparameters.prepare(@hyperparameters).merge(verbose_eval: false)
       logger.info("Scoring feature subsets on the '#{optimization_split}' split")
 
       features = get_features_to_optimize
