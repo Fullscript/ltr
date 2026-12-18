@@ -8,6 +8,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
   let(:label_transformer) { "Ltr::DatasetAggregation::SqrtLabelTransformer" }
   let(:label_transformer_settings) { {} }
   let(:feature_transformations) { {} }
+  let(:feature_engineering) { [] }
   let(:conversion_rate_targets) { [{ "name" => "ctr", "numerator" => "view_count", "weight" => 1.0, "nu" => 10.0 }] }
   let(:config) do
     instance_double(
@@ -27,7 +28,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
       },
       label_transformer: label_transformer,
       label_transformer_settings: label_transformer_settings,
-      feature_engineering: [],
+      feature_engineering: feature_engineering,
       feature_transformations: feature_transformations
     )
   end
@@ -127,6 +128,33 @@ RSpec.describe Ltr::DatasetAggregation::DatasetFinalizer do
     it "raises when impression_count is missing in debug mode" do
       expect { finalize(rows.map { |row| row.except(:impression_count) }) }
         .to raise_error(ArgumentError, /impression_count/)
+    end
+  end
+
+  context "with supplied request features" do
+    let(:feature_engineering) { %w[rank relative_score] }
+    let(:min_documents_per_query) { 2 }
+
+    it "preserves the supplied values and a missing value after finalization" do
+      rows = real_rows.first(2).map.with_index do |row, index|
+        row.merge(bm25_name_rank: [2, nil][index], bm25_name_relative_score: [0.4, nil][index])
+      end
+      dataset = finalize(rows)
+
+      expect(dataset[:bm25_name_rank].to_a).to match([2, be_nan])
+      expect(dataset[:bm25_name_relative_score].to_a).to match([0.4, be_nan])
+    end
+
+    context "with a transform on a supplied value" do
+      let(:feature_transformations) { { "log1p" => ["bm25_name_relative_score"] } }
+
+      before { allow(config).to receive(:all_features).and_return(["bm25_name_relative_score"]) }
+
+      it "transforms the request value once" do
+        rows = real_rows.first(2).map { |row| row.merge(bm25_name_relative_score: 0.4) }
+
+        expect(finalize(rows)[:bm25_name_relative_score].to_a).to all(be_within(1e-9).of(Math.log(1.4)))
+      end
     end
   end
 
