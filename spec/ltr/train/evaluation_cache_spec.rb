@@ -70,12 +70,22 @@ RSpec.describe Ltr::Train::EvaluationCache do
     end
 
     it "predicts with the trees up to the best round that early stopping found" do
-      allow(model).to receive_messages(best_iteration: 4, save_config: { learner: { gradient_booster: { gbtree_model_param: { num_parallel_tree: "1" } } } }.to_json)
-      allow(model).to receive(:predict).with(anything, ntree_limit: 5).and_return([0.1, 0.9])
+      allow(model).to receive_messages(best_iteration: 4, save_config: { learner: { gradient_booster: { gbtree_model_param: { num_parallel_tree: "2" } } } }.to_json)
+      allow(model).to receive(:predict).with(anything, ntree_limit: 10).and_return([0.1, 0.9])
 
       cache = described_class.new(df, split: "test", config: config)
 
       expect(cache.evaluate(model, [:feature1])).to eq({ "mrr" => 1.0, "precision@1" => 1.0 })
+      expect(model).to have_received(:predict).with(anything, ntree_limit: 10).once
+      expect(model).to have_received(:save_config).once
+    end
+
+    it "rejects infinite tj- before prediction, even when there is no best round" do
+      allow(model).to receive(:save_config).and_return('{"learner":{"objective":{"ti+":[1.0],"tj-":[1.0,-Infinity]}}}')
+      cache = described_class.new(df, split: "test", config: config)
+
+      expect { cache.evaluate(model, [:feature1]) }.to raise_error(/XGBoost.*non-finite.*tj-/)
+      expect(model).not_to have_received(:predict)
     end
 
     it "scores only the rows of its own split" do

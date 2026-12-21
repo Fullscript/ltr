@@ -11,6 +11,7 @@ RSpec.describe Ltr::Optimize::FeatureSelection::Rfe do
   let(:complexity_penalty) { 0.0 }
   let(:default_score) { 0.5 }
   let(:raw_scores) { {} }
+  let(:rejected_sets) { [] }
 
   let(:importances) do
     {
@@ -24,6 +25,8 @@ RSpec.describe Ltr::Optimize::FeatureSelection::Rfe do
     instance_double(Ltr::Optimize::FeatureSelection::Trial).tap do |double|
       allow(double).to receive(:call) do |features|
         key = features.sort
+        raise Ltr::Train::XgbTrainer::InvalidPositionBiasError, "non-finite tj-" if rejected_sets.include?(key)
+
         [raw_scores.fetch(key, default_score), instance_double(XGBoost::Booster, score: importances.fetch(key, {}))]
       end
     end
@@ -71,6 +74,18 @@ RSpec.describe Ltr::Optimize::FeatureSelection::Rfe do
       strategy.call(%w[a b c])
 
       expect(model).to have_received(:score).with(importance_type: "total_gain")
+    end
+
+    context "when a smaller set has non-finite position bias" do
+      before do
+        allow(Ltr.config.logger).to receive(:warn)
+        rejected_sets << %w[a b d]
+      end
+
+      it "stops the sweep and keeps the best valid set" do
+        expect(strategy.call(%w[a b c d])).to eq(%w[a b c d])
+        expect(Ltr.config.logger).to have_received(:warn).with(/Rejected feature set.*non-finite tj-/)
+      end
     end
 
     it "returns the selected features in the caller's order" do
