@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class Ltr::DatasetAggregation::RequestScores
+class Ltr::DatasetAggregation::RequestFeatureEngineering
   ENGINEERING = Ltr::Features::FeatureEngineering
   DERIVED_SUFFIXES = ENGINEERING::AVAILABLE_METHODS.map { |method| "_#{method}" }.freeze
 

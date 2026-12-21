@@ -19,7 +19,7 @@ This directory builds a modelling dataset from User Behavior Insights (UBI) quer
 | `missing_hit_ids.rb` | Reports query records without hit IDs. Raises `ArgumentError` when no record was kept. |
 | `dropped_events.rb` | Reads event document IDs and reports events without matching queries. Raises `ArgumentError` when at least one cascade-action event exists and every one of them lacks a document ID. Document IDs on other events do not prevent the error. |
 | `derived_features.rb` | Computes query length and score columns for both engines. Counts distinct `bm25_` families with a positive score. A family is the first segment after `bm25_`, so `bm25_name_exact` and `bm25_name_stemmed` count once. `scalar_scores` keeps numbers, text and booleans, with `true` as 1 and `false` as 0. It drops `nil`, hashes and arrays. |
-| `request_scores.rb` | Computes rank and relative-score features from the scores in one request for both engines. |
+| `request_feature_engineering.rb` | Computes rank and relative-score features from the scores in one request for both engines. |
 | `sqlite_staging.rb` | Creates and cleans up the `sqlite` engine's temporary staging database. |
 | `sqlite_ubi_data_loader.rb` | Streams UBI events and queries from OpenSearch straight into the staging database. |
 | `sqlite_event_stager.rb` | Pages cascade-action events into `staged_events` and collects their `query_id`s. |

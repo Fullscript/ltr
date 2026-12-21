@@ -10,7 +10,7 @@ class Ltr::DatasetAggregation::SqliteQueryStager
     @logger = logger
     @fetch = fetch
     methods = context.config.feature_engineering
-    @request_scores = Ltr::DatasetAggregation::RequestScores.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
+    @request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
   end
 
   # Fetches the queries for the given query IDs in slices and stages one row per document that has scores and a hit ID.
@@ -124,7 +124,7 @@ class Ltr::DatasetAggregation::SqliteQueryStager
       display_positions = Ltr::DatasetAggregation::DisplayPositions.for(
         query, hit_ids_field: context.hit_ids_field, query_id_field: context.query_id_field
       )
-      generated_by_doc = @request_scores&.derive(scores_by_doc.slice(*display_positions.keys))
+      generated_by_doc = @request_feature_engineering&.derive(scores_by_doc.slice(*display_positions.keys))
       display_positions.each do |doc_id, position|
         raw_scores = scores_by_doc[doc_id]
         generated = generated_by_doc&.[](doc_id)

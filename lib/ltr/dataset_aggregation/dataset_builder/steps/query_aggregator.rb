@@ -7,7 +7,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
       @context = context
       @shadowed_scores = Set.new
       methods = context.config.feature_engineering
-      @request_scores = Ltr::DatasetAggregation::RequestScores.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
+      @request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
     end
 
     # Returns a row store with a row for each document at or above the deepest position that has a cascade action.
@@ -73,7 +73,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
         scores_by_doc = Ltr::DatasetAggregation::UbiQueryFields.scores_by_doc(
           data, query_id_field: context.query_id_field
         ) || {}
-        generated_by_doc = @request_scores&.derive(scores_by_doc.slice(*display_positions.keys))
+        generated_by_doc = @request_feature_engineering&.derive(scores_by_doc.slice(*display_positions.keys))
         rows = display_positions.filter_map do |doc_id, position|
           examined = position <= cutoff_position
           next if context.cascade_cutoff && !examined
@@ -144,7 +144,7 @@ class Ltr::DatasetAggregation::DatasetBuilder
           shadowed_scores << name.to_sym
           true
         end
-        @request_scores&.merge_columns!(columns, generated)
+        @request_feature_engineering&.merge_columns!(columns, generated)
         columns.each do |name, score_value|
           doc_features[name] = score_value
           context.feature_names << name

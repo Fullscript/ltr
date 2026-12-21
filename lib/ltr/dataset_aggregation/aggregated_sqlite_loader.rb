@@ -10,7 +10,7 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
     @read_sql = read_sql
     @context = context
     methods = context.config.feature_engineering
-    @request_scores = Ltr::DatasetAggregation::RequestScores.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
+    @request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
   end
 
   # Runs the read SQL and returns the aggregated rows in a `Ltr::Data::RowStore`.
@@ -49,7 +49,7 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
       columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(raw_scores) do |name, _|
         context.reserved_feature?(name)
       end
-      @request_scores&.merge_columns!(columns, generated)
+      @request_feature_engineering&.merge_columns!(columns, generated)
       result.merge(columns)
     end
 

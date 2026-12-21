@@ -31,9 +31,9 @@ class Ltr::DatasetAggregation::DatasetBuilder
         methods = context.config.feature_engineering
         return if methods.blank?
 
-        request_scores = Ltr::DatasetAggregation::RequestScores.new(methods, reserved_names: context.reserved_feature_names)
+        request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names)
         rows.keys.each do |name|
-          rows.delete_column(name) if request_scores.generated_name?(name) && rows.pluck(name).all?(&:nil?)
+          rows.delete_column(name) if request_feature_engineering.generated_name?(name) && rows.pluck(name).all?(&:nil?)
         end
       end
 

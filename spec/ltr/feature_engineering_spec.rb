@@ -101,7 +101,7 @@ RSpec.describe Ltr::Features::FeatureEngineering do
   end
 
   describe "request score engineering" do
-    let(:calculator) { Ltr::DatasetAggregation::RequestScores.new(%w[rank relative_score], reserved_names: Set.new) }
+    let(:calculator) { Ltr::DatasetAggregation::RequestFeatureEngineering.new(%w[rank relative_score], reserved_names: Set.new) }
 
     it "derives each numeric feature independently, leaving missing values absent" do
       scores = {
