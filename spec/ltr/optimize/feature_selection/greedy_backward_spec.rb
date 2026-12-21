@@ -11,11 +11,16 @@ RSpec.describe Ltr::Optimize::FeatureSelection::GreedyBackward do
   let(:complexity_penalty) { 0.0 }
   let(:default_score) { 0.5 }
   let(:raw_scores) { {} }
+  let(:rejected_sets) { [] }
   let(:model) { instance_double(XGBoost::Booster) }
 
   let(:trial) do
     instance_double(Ltr::Optimize::FeatureSelection::Trial).tap do |double|
-      allow(double).to receive(:call) { |features| [raw_scores.fetch(features.sort, default_score), model] }
+      allow(double).to receive(:call) do |features|
+        raise Ltr::Train::XgbTrainer::InvalidPositionBiasError, "non-finite ti+" if rejected_sets.include?(features.sort)
+
+        [raw_scores.fetch(features.sort, default_score), model]
+      end
     end
   end
 
@@ -62,6 +67,32 @@ RSpec.describe Ltr::Optimize::FeatureSelection::GreedyBackward do
 
       it "stops at min_features" do
         expect(strategy.call(%w[a b c d]).size).to eq(2)
+      end
+    end
+
+    context "when a removal trial has non-finite position bias" do
+      let(:raw_scores) do
+        { %w[a b c] => 0.80, %w[b c] => 0.90, %w[a c] => 0.70, %w[a b] => 0.85, ["c"] => 0.80 }
+      end
+
+      before do
+        allow(Ltr.config.logger).to receive(:warn)
+        rejected_sets << %w[b c]
+      end
+
+      it "skips the rejected removal and keeps the best valid one" do
+        expect(strategy.call(%w[a b c])).to eq(%w[a b])
+        expect(Ltr.config.logger).to have_received(:warn).with(/Rejected feature set \["b", "c"\].*non-finite ti\+/)
+      end
+    end
+
+    context "when the trial on all features has non-finite position bias" do
+      before do
+        allow(trial).to receive(:call).and_raise(Ltr::Train::XgbTrainer::InvalidPositionBiasError, "non-finite ti+")
+      end
+
+      it "fails clearly" do
+        expect { strategy.call(%w[a b c]) }.to raise_error(Ltr::Error, /No valid feature selection trial/)
       end
     end
 

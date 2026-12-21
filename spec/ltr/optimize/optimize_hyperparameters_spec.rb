@@ -308,6 +308,59 @@ RSpec.describe Ltr::Optimize::OptimizeHyperparameters do
     end
   end
 
+  describe "with non-finite position bias from XGBoost" do
+    let(:sample_dataframe) do
+      Rover::DataFrame.new(
+        qid: [1, 1, 2, 2],
+        feature1: [1.0, 0.0, 1.0, 0.0],
+        feature2: [0.0, 1.0, 0.0, 1.0],
+        label: [1, 0, 1, 0],
+        split: %w[train train val val]
+      )
+    end
+    let(:sampled_depths) { [] }
+
+    before do
+      base_config.nthread = 1
+      base_config.hyperparameters.merge!(
+        lambdarank_unbiased: true, early_stopping_rounds: 1, n_estimators: 3, num_parallel_tree: 2
+      )
+      base_config.optimization.merge!(
+        "hyperparameter_search_space" => { "max_depth" => { "min" => 1, "max" => 10 } },
+        "n_init" => 1, "iterations" => 2
+      )
+      allow(Ltr.config.logger).to receive(:warn)
+    end
+
+    def train_with_saturated_pair(&reject_trial)
+      allow(Ltr::Train::XgbTrainer).to receive(:train_model).and_wrap_original do |train, dtrain, deval, params, **options|
+        sampled_depths << params.fetch(:max_depth)
+        margin = reject_trial.call(sampled_depths.size) ? 20.0 : 0.0
+        dtrain.send(:set_float_info, "base_margin", [margin, 0.0])
+        train.call(dtrain, deval, params, **options)
+      end
+    end
+
+    it "rejects an invalid guided trial without aborting the search" do
+      train_with_saturated_pair { |trial| trial == 2 }
+
+      result = described_class.call(dataset, base_config, features: base_config.all_features)
+
+      expect(sampled_depths.uniq.size).to eq(3)
+      expect(result[:max_depth]).not_to eq(sampled_depths[1])
+      expect(Ltr.config.logger).to have_received(:warn).with(/Iteration 1\/2: rejected.*max_depth.*#{sampled_depths[1]}.*ti\+/i)
+    end
+
+    it "fails clearly after the search when no trial has finite bias" do
+      train_with_saturated_pair { true }
+
+      expect { described_class.call(dataset, base_config, features: base_config.all_features) }
+        .to raise_error(/No valid.*trials/)
+      expect(sampled_depths.uniq.size).to eq(3)
+      expect(Ltr.config.logger).to have_received(:warn).with(/LHS init 1\/1: rejected.*max_depth.*ti\+/i)
+    end
+  end
+
   describe "input validation" do
     context "when the search space is unusable" do
       def config_with_optimization(overrides)
