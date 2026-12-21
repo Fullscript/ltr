@@ -51,8 +51,8 @@ with open(FIXTURE_PATH) as f:
     CASES = FIXTURE["cases"]
 
 
-def test_apply_feature_engineering_uses_the_full_shoes_request():
-    request = FIXTURE["shoes_request"]
+def test_apply_feature_engineering_uses_the_full_request():
+    request = FIXTURE["full_request"]
     items = [
         {"id": doc_id, "fields": [{"name": "bm25_name", "value": score}]}
         for doc_id, score in zip(request["ids"], request["scores"])

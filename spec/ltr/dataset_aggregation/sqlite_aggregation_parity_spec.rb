@@ -973,14 +973,14 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
 
   describe "request features before and after finalization" do
     let(:feature_engineering) { %w[rank relative_score] }
-    let(:shoes_fixture) { JSON.parse(File.read(File.expand_path("../../fixtures/feature_engineering.json", __dir__))).fetch("shoes_request") }
+    let(:full_request) { JSON.parse(File.read(File.expand_path("../../fixtures/feature_engineering.json", __dir__))).fetch("full_request") }
 
     def finalized_name_values(store)
       dataset = finalize(store)
       dataset[:product_id].to_a.zip(dataset[:bm25_name_rank].to_a, dataset[:bm25_name_relative_score].to_a).sort
     end
 
-    def shoes_request(scores)
+    def query_document(scores)
       {
         "query_id" => "s1",
         "user_query" => "shoes",
@@ -996,13 +996,13 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
 
     context "with a higher-scoring hit below the deepest action" do
       let(:query_documents) do
-        scores = shoes_fixture.fetch("ids").zip(shoes_fixture.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
+        scores = full_request.fetch("ids").zip(full_request.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
         scores["P1"]["bm25_brand"] = "brand"
         scores["neg-b"]["bm25_brand"] = 5
-        [shoes_request(scores)]
+        [query_document(scores)]
       end
       let(:ubi_events) { [event("s1", "P2", "view")] }
-      let(:expected) { shoes_fixture.fetch("ids").zip(shoes_fixture.fetch("expected_rank"), shoes_fixture.fetch("expected_relative_score")) }
+      let(:expected) { full_request.fetch("ids").zip(full_request.fetch("expected_rank"), full_request.fetch("expected_relative_score")) }
 
       [
         [{}, 2],
@@ -1022,8 +1022,8 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
 
           context "with numeric scores in the final dataset" do
             let(:query_documents) do
-              scores = shoes_fixture.fetch("ids").zip(shoes_fixture.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
-              [shoes_request(scores)]
+              scores = full_request.fetch("ids").zip(full_request.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
+              [query_document(scores)]
             end
 
             { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
@@ -1041,7 +1041,7 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
       let(:query_documents) do
         scores = %w[P1 P2 n1 n2 n3 n4 n5 n6 n7 n8].index_with { { "bm25_name" => 2 } }
         scores["n2"] = { "bm25_name" => 10 }
-        [shoes_request(scores)]
+        [query_document(scores)]
       end
       let(:ubi_events) { [event("s1", "P2", "view")] }
       let(:kept_ids) { %w[P1 P2 n1 n3 n4 n5 n7 n8] }
