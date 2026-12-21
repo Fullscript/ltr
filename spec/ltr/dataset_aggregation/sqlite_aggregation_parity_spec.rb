@@ -989,6 +989,14 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
       store.to_a.pluck(:product_id, :bm25_name_rank, :bm25_name_relative_score)
     end
 
+    context "with only rank configured" do
+      let(:feature_engineering) { %w[rank] }
+
+      it "adds the same generated columns in both engines" do
+        expect(subject_engine.to_a).to eq(oracle.to_a)
+      end
+    end
+
     context "with a higher-scoring hit below the deepest action" do
       let(:query_documents) do
         scores = full_request.fetch("ids").zip(full_request.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }

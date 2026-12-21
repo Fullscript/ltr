@@ -253,8 +253,8 @@ RSpec.describe Ltr::Features::FeatureEngineering do
       expect(relative_scores([-1e10, 1e-300])).to eq([-Float::INFINITY, 1.0])
     end
 
-    it "returns NaN as it is for a single NaN score" do
-      expect(relative_scores([Float::NAN]).first).to be_nan
+    it "returns NaN for a NaN score and leaves it out of the maximum" do
+      expect(relative_scores([Float::NAN, 2.0])).to match([be_nan, 1.0])
     end
   end
 
