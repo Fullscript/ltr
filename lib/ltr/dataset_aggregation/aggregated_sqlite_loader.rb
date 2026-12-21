@@ -9,6 +9,8 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
     @staging = staging
     @read_sql = read_sql
     @context = context
+    methods = context.config.feature_engineering
+    @request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
   end
 
   # Runs the read SQL and returns the aggregated rows in a `Ltr::Data::RowStore`.
@@ -33,7 +35,7 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
 
     def build_row(row)
       user_query = row["user_query"]
-      scores = parse_scores(row["scores_json"])
+      raw_scores = parse_scores(row["scores_json"])
 
       result = {
         :qid => row["qid"],
@@ -44,8 +46,11 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
       }
 
       context.count_columns.each { |column| result[column] = row.fetch(column.to_s) }
-      kept = scores.reject { |name, _| context.reserved_feature?(name) }
-      result.merge(Ltr::DatasetAggregation::DerivedFeatures.score_columns(kept))
+      columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(raw_scores) do |name, _|
+        context.reserved_feature?(name)
+      end
+      @request_feature_engineering&.merge_columns!(columns, parse_generated_scores(row["generated_json"]))
+      result.merge(columns)
     end
 
     def parse_scores(scores_json)
@@ -55,6 +60,10 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
       return {} unless parsed.is_a?(Hash)
 
       parsed
+    end
+
+    def parse_generated_scores(generated_json)
+      JSON.parse(generated_json, symbolize_names: true) if generated_json
     end
 
     def logger

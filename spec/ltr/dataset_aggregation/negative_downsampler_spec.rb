@@ -3,9 +3,9 @@
 require "spec_helper"
 
 RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::NegativeDownsampler do
-  def build_context(ratio, random_seed: 123)
+  def build_context(ratio, random_seed: 123, feature_engineering: [])
     context = Ltr::DatasetAggregation::DatasetBuilder::Context.new(
-      instance_double(Ltr::ConfigLoader),
+      instance_double(Ltr::ConfigLoader, feature_engineering: feature_engineering),
       query_id_field: "query_id",
       doc_id_field: "product_id",
       hit_ids_field: "query_response_hit_ids",
@@ -47,6 +47,16 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::NegativeDownsampler do
     result = downsample(rows(0, positives: 2, negatives: 3), 2)
 
     expect(negative_ids(result, 0).length).to eq(3)
+  end
+
+  it "drops only enabled generated columns that have no values in the kept rows" do
+    input = rows(0, positives: 1, negatives: 1)
+    input.first.merge!(bm25_name_rank: -1)
+    input.last.merge!(bm25_name_rank: 1, bm25_brand_rank: 1, bm25_brand_relative_score: 1.0, bm25_brand: 10)
+
+    result = downsample(input, 0, feature_engineering: %w[rank])
+
+    expect(result).to eq([input.first.merge(bm25_brand_relative_score: nil, bm25_brand: nil)])
   end
 
   it "never drops a positive" do

@@ -19,6 +19,7 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
   let(:batch_size) { 1 }
   let(:n_events) { 500 }
   let(:dataset_builder_overrides) { {} }
+  let(:feature_engineering) { [] }
   let(:dataset_builder_settings) do
     {
       "additional_qid_fields" => additional_qid_fields,
@@ -41,7 +42,7 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
       dataset_builder: dataset_builder_settings,
       config: { "dataset_builder" => dataset_builder_settings },
       label_transformer: nil,
-      feature_engineering: [],
+      feature_engineering: feature_engineering,
       feature_transformations: {},
       ubi_data_loader: {
         "n_events" => n_events,
@@ -966,6 +967,91 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
         boots = subject_engine.to_a.select { |row| row[:user_query] == "boots" && row[:impression_count].zero? }
 
         expect(boots.pluck(:product_id)).to all(satisfy { |id| %w[prodF prodG prodH].include?(id) })
+      end
+    end
+  end
+
+  describe "request features before and after finalization" do
+    let(:feature_engineering) { %w[rank relative_score] }
+    let(:full_request) { JSON.parse(File.read(File.expand_path("../../fixtures/feature_engineering.json", __dir__))).fetch("full_request") }
+
+    def query_document(scores)
+      {
+        "query_id" => "s1",
+        "user_query" => "shoes",
+        "timestamp" => "2025-01-01T10:00:00Z",
+        "query_response_hit_ids" => scores.keys,
+        "query_attributes" => { "scores" => scores },
+      }
+    end
+
+    def name_values(store)
+      store.to_a.pluck(:product_id, :bm25_name_rank, :bm25_name_relative_score)
+    end
+
+    context "with only rank configured" do
+      let(:feature_engineering) { %w[rank] }
+
+      it "adds the same generated columns in both engines" do
+        expect(subject_engine.to_a).to eq(oracle.to_a)
+      end
+    end
+
+    context "with a higher-scoring hit below the deepest action" do
+      let(:query_documents) do
+        scores = full_request.fetch("ids").zip(full_request.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
+        scores["P1"]["bm25_brand"] = "brand"
+        scores["neg-b"]["bm25_brand"] = 5
+        [query_document(scores)]
+      end
+      let(:ubi_events) { [event("s1", "P2", "view")] }
+      let(:expected) { full_request.fetch("ids").zip(full_request.fetch("expected_rank"), full_request.fetch("expected_relative_score")) }
+
+      [
+        [{}, 2],
+        [{ "cascade_cutoff" => false }, 4],
+        [{ "cascade_cutoff" => false, "negative_downsample_ratio" => 0.5 }, 3],
+      ].each do |settings, kept|
+        context "with settings #{settings.inspect}" do
+          let(:dataset_builder_overrides) { settings }
+
+          it "keeps full-request values for the surviving docs" do
+            expect(name_values(subject_engine)).to eq(expected.take(kept))
+            expect(subject_engine.to_a).to eq(oracle.to_a)
+            if kept < 4
+              expect(subject_engine.keys).not_to include(:bm25_brand_rank, :bm25_brand_relative_score)
+            end
+          end
+        end
+      end
+    end
+
+    context "when the same document appears in two requests in a qid" do
+      let(:additional_qid_fields) { ["query_type"] }
+      let(:dataset_builder_overrides) { { "cascade_cutoff" => false } }
+      let(:query_documents) { super().map { |query| query.merge("query_type" => "brand") } }
+
+      it "uses the newest examined request and never borrows an older value" do
+        expect(subject_engine.to_a.first).to include(qid: 1, product_id: "prodA", impression_count: 2,
+          bm25_name: 2.0, bm25_name_rank: 1, bm25_name_relative_score: 1.0)
+        expect(subject_engine.keys).not_to include(:bm25_name_simple_rank, :bm25_name_simple_relative_score)
+        expect(subject_engine.to_a).to eq(oracle.to_a)
+      end
+
+      it "uses the examined request when the newer appearance is unexamined" do
+        expect(subject_engine.to_a[1]).to include(qid: 1, product_id: "prodB", impression_count: 1,
+          bm25_name: 0.4, bm25_name_rank: 2, bm25_name_relative_score: 0.4)
+        expect(subject_engine.to_a).to eq(oracle.to_a)
+      end
+
+      context "with a timestamp tie" do
+        let(:query_documents) { super().map { |query| query.merge("timestamp" => "2025-01-01T10:00:00Z") } }
+
+        it "carries the first staged request's raw and generated scores" do
+          expect(subject_engine.to_a.first).to include(product_id: "prodA", bm25_name: 1.0,
+            bm25_name_simple: 0.5, bm25_name_simple_rank: 1, bm25_name_simple_relative_score: 1.0)
+          expect(subject_engine.to_a).to eq(oracle.to_a)
+        end
       end
     end
   end

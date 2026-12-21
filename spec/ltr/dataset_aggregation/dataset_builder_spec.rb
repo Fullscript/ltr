@@ -1236,6 +1236,49 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder do
         end.to raise_error(ArgumentError, /Query ID field must be a string/)
       end
     end
+
+    context "with request feature engineering" do
+      before { allow(config).to receive(:feature_engineering).and_return(%w[rank relative_score]) }
+
+      it "keeps full-request values after negative downsampling" do
+        settings = config.dataset_builder.merge("cascade_cutoff" => false, "negative_downsample_ratio" => 0.5)
+        allow(config).to receive(:dataset_builder).and_return(settings)
+        queries = [
+          { "query_id" => "q1", "user_query" => "shoes", "timestamp" => base_time, "query_attributes" => { "scores" => {
+            "P1" => { "bm25_name" => 4 }, "P2" => { "bm25_name" => 2 },
+            "neg-a" => { "bm25_name" => 1 }, "neg-b" => { "bm25_name" => 10 }
+          } }, "query_response_hit_ids" => %w[P1 P2 neg-a neg-b] },
+        ]
+        events = [{ "query_id" => "q1", "action_name" => "view", "event_attributes" => { "product_id" => "P2" } }]
+
+        dataset = described_class.call(config, { queries: queries, events: events })
+        values = dataset[:product_id].to_a.zip(dataset[:bm25_name_rank].to_a, dataset[:bm25_name_relative_score].to_a).sort
+
+        expect(values).to eq([["P1", 2, 0.4], ["P2", 3, 0.2], ["neg-a", 4, 0.1]])
+      end
+
+      it "uses the winning request's values when two requests in one qid rank a document differently" do
+        settings = config.dataset_builder.merge("cascade_cutoff" => false)
+        allow(config).to receive(:dataset_builder).and_return(settings)
+        queries = [
+          { "query_id" => "q1", "user_query" => "shoes", "timestamp" => base_time, "query_attributes" => { "scores" => {
+            "A" => { "bm25_name" => 10 }, "B" => { "bm25_name" => 6 }, "C" => { "bm25_name" => 2 }
+          } }, "query_response_hit_ids" => %w[A B C] },
+          { "query_id" => "q2", "user_query" => "shoes", "timestamp" => base_time + 1, "query_attributes" => { "scores" => {
+            "A" => { "bm25_name" => 5 }, "D" => { "bm25_name" => 4 }
+          } }, "query_response_hit_ids" => %w[A D] },
+        ]
+        events = [
+          { "query_id" => "q1", "action_name" => "view", "event_attributes" => { "product_id" => "B" } },
+          { "query_id" => "q2", "action_name" => "view", "event_attributes" => { "product_id" => "D" } },
+        ]
+
+        dataset = described_class.call(config, { queries: queries, events: events })
+        values = dataset[:product_id].to_a.zip(dataset[:bm25_name_rank].to_a, dataset[:bm25_name_relative_score].to_a).sort
+
+        expect(values).to eq([["A", 1, 1.0], ["B", 2, 0.6], ["C", 3, 0.2], ["D", 2, 0.8]])
+      end
+    end
   end
 
   describe "Context.build field names" do

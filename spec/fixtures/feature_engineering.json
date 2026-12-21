@@ -1,5 +1,11 @@
 {
   "_comment": "Shared cross-language fixture for feature engineering. Consumed by both spec/ltr/feature_engineering_spec.rb (Ruby) and tests/python/test_feature_engineering.py (inference.py). Keep rank/relative_score logic in Ltr::Features::FeatureEngineering and inference.py in sync with these expectations. Tied scores share the lowest rank they span, so rank is a function of the score multiset alone and both implementations agree regardless of input order; the tie cases below are what pins that down. A null score means the score is missing. Its rank and relative_score are NaN, written as null in the expected lists, and it does not change the other items. A real 0.0 keeps rank -1 and relative_score 0.0.",
+  "full_request": {
+    "ids": ["P1", "P2", "neg-a", "neg-b"],
+    "scores": [4, 2, 1, 10],
+    "expected_rank": [2, 3, 4, 1],
+    "expected_relative_score": [0.4, 0.2, 0.1, 1.0]
+  },
   "cases": [
     {
       "name": "distinct positive scores",

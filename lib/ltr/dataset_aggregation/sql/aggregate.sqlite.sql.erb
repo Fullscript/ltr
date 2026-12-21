@@ -201,6 +201,7 @@ SELECT
   s.doc_id AS doc_id,
   l.original_position AS original_position,
   q.scores_json AS scores_json,
+  q.generated_json AS generated_json,
   s.impression_count AS impression_count
 <% action_columns.each do |(_action, column)| -%>
   , s.<%= column %> AS <%= column %>

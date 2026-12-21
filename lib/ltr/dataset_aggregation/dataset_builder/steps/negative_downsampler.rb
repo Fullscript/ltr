@@ -18,12 +18,24 @@ class Ltr::DatasetAggregation::DatasetBuilder
       negative_count = negatives.sum { |_qid, indices| indices.length }
       context.logger.info("Downsampled negatives (ratio #{context.negative_downsample_ratio}): " \
         "#{negative_count} -> #{negative_count - dropped.size}")
-      aggregated_data.select_indices((0...aggregated_data.length).reject { |index| dropped.include?(index) })
+      sampled = aggregated_data.select_indices((0...aggregated_data.length).reject { |index| dropped.include?(index) })
+      prune_empty_generated_columns(sampled) unless dropped.empty?
+      sampled
     end
 
     private
 
       attr_reader :context
+
+      def prune_empty_generated_columns(rows)
+        methods = context.config.feature_engineering
+        return if methods.blank?
+
+        request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names)
+        rows.keys.each do |name|
+          rows.delete_column(name) if request_feature_engineering.generated_name?(name) && rows.pluck(name).all?(&:nil?)
+        end
+      end
 
       def positive_counts_and_negative_indices(aggregated_data)
         qids = aggregated_data.pluck(:qid)

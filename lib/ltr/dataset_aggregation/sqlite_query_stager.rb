@@ -9,6 +9,8 @@ class Ltr::DatasetAggregation::SqliteQueryStager
     @batch_size = batch_size
     @logger = logger
     @fetch = fetch
+    methods = context.config.feature_engineering
+    @request_feature_engineering = Ltr::DatasetAggregation::RequestFeatureEngineering.new(methods, reserved_names: context.reserved_feature_names) unless methods.blank?
   end
 
   # Fetches the queries for the given query IDs in slices and stages one row per document that has scores and a hit ID.
@@ -39,7 +41,7 @@ class Ltr::DatasetAggregation::SqliteQueryStager
     end
 
     def insert_queries_sql
-      columns = %w[query_id user_query timestamp doc_id original_position scores_json] + staging.qid_field_names
+      columns = %w[query_id user_query timestamp doc_id original_position scores_json generated_json] + staging.qid_field_names
       placeholders = Array.new(columns.length, "?").join(", ")
       quoted = columns.map { |column| Ltr::DatasetAggregation::ColumnName.quote_column(column) }
       "INSERT INTO staged_queries (#{quoted.join(", ")}) VALUES (#{placeholders})"
@@ -122,14 +124,18 @@ class Ltr::DatasetAggregation::SqliteQueryStager
       display_positions = Ltr::DatasetAggregation::DisplayPositions.for(
         query, hit_ids_field: context.hit_ids_field, query_id_field: context.query_id_field
       )
+      generated_by_doc = @request_feature_engineering&.derive(scores_by_doc.slice(*display_positions.keys))
       display_positions.each do |doc_id, position|
+        raw_scores = scores_by_doc[doc_id]
+        generated = generated_by_doc&.[](doc_id)
         insert.execute([
           query_id,
           user_query,
           timestamp,
           doc_id.to_s,
           position,
-          JSON.generate(scores_by_doc[doc_id]),
+          JSON.generate(raw_scores),
+          generated && JSON.generate(generated),
           *qid_field_values,
         ])
       end

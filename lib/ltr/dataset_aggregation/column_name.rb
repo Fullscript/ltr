@@ -9,7 +9,7 @@ module Ltr::DatasetAggregation::ColumnName
   # `rn` and `positives` share a SELECT with the qid key columns.
   # `events` is not a column. A qid field of that name is read from the event list on `ruby` and from the raw query on `sqlite`.
   RESERVED = %w[
-    query_id user_query timestamp doc_id original_position scores_json
+    query_id user_query timestamp doc_id original_position scores_json generated_json
     source_position first_source_position impression_count qid rowid rn positives events
   ].freeze
 

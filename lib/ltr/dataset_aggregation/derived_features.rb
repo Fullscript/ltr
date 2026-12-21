@@ -15,11 +15,16 @@ module Ltr::DatasetAggregation::DerivedFeatures
     # Text is a feature too, which one-hot encoding turns into columns.
     def scalar_scores(scores)
       scores.each_with_object({}) do |(name, value), kept|
-        case value
-        when true then kept[name] = 1
-        when false then kept[name] = 0
-        when Numeric, String then kept[name] = value
-        end
+        scalar = scalar_score(value)
+        kept[name] = scalar unless scalar.nil?
+      end
+    end
+
+    def scalar_score(value)
+      case value
+      when true then 1
+      when false then 0
+      when Numeric, String then value
       end
     end
 

@@ -47,7 +47,22 @@ def _load_inference_module():
 inference = _load_inference_module()
 
 with open(FIXTURE_PATH) as f:
-    CASES = json.load(f)["cases"]
+    FIXTURE = json.load(f)
+    CASES = FIXTURE["cases"]
+
+
+def test_apply_feature_engineering_uses_the_full_request():
+    request = FIXTURE["full_request"]
+    items = [
+        {"id": doc_id, "fields": [{"name": "bm25_name", "value": score}]}
+        for doc_id, score in zip(request["ids"], request["scores"])
+    ]
+
+    inference.apply_feature_engineering(items, ["bm25_name_rank", "bm25_name_relative_score"])
+
+    fields = [{field["name"]: field["value"] for field in item["fields"]} for item in items]
+    assert [field["bm25_name_rank"] for field in fields] == request["expected_rank"]
+    assert [field["bm25_name_relative_score"] for field in fields] == request["expected_relative_score"]
 
 
 def test_detect_engineering_covers_bm25_and_relevancy():

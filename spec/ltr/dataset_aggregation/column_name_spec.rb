@@ -16,7 +16,7 @@ RSpec.describe Ltr::DatasetAggregation::ColumnName do
     end
 
     it "rejects a name that collides with a fixed staging column and lists the reserved names" do
-      %w[query_id doc_id scores_json rowid rn positives].each do |name|
+      %w[query_id doc_id scores_json generated_json rowid rn positives].each do |name|
         expect { described_class.validate!(name, "cascade action") }
           .to raise_error(Ltr::ConfigurationError, /cascade action '#{name}' collides with a reserved column \(.*scores_json.*\)/)
       end

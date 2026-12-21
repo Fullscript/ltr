@@ -60,7 +60,8 @@ class Ltr::DatasetAggregation::SqliteStaging
         timestamp TEXT,
         doc_id TEXT NOT NULL,
         original_position INTEGER NOT NULL,
-        scores_json TEXT NOT NULL#{qid_field_columns}
+        scores_json TEXT NOT NULL,
+        generated_json TEXT#{qid_field_columns}
       );
 
       CREATE TABLE staged_events (

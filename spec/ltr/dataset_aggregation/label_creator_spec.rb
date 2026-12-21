@@ -84,7 +84,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::LabelCreator do
     it "holds numerator <= impressions end-to-end, including the repeat-action-in-one-session case" do
       rate_targets = [{ "name" => "ctr", "numerator" => "view_count", "weight" => 1.0, "nu" => 1.0 }]
       context = Ltr::DatasetAggregation::DatasetBuilder::Context.new(
-        instance_double(Ltr::ConfigLoader),
+        instance_double(Ltr::ConfigLoader, feature_engineering: []),
         query_id_field: "query_id",
         doc_id_field: "product_id",
         hit_ids_field: "query_response_hit_ids",

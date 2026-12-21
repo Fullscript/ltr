@@ -48,7 +48,7 @@ The table describes the other columns in the modelling CSV. [Features](features.
 | Score columns | The scores logged in UBI. See [Search-time features](features.md#search-time-features) and [reserved score names](ubi-documents.md#reserved-score-names). |
 | `<action>_count` | The total for a cascade action. See [Feature-store features](features.md#feature-store-features) for how the pipeline calculates the totals. |
 | Conversion columns | The ratios named in `dataset_builder.conversion_features`. See [Feature-store features](features.md#feature-store-features). |
-| `<feature>_rank`, `<feature>_relative_score` | The configured features that compare a score with other scores in the query group. See [Rank and relative score](features.md#rank-and-relative-score). |
+| `<feature>_rank`, `<feature>_relative_score` | The configured features that compare a score with other scores in the same search request. See [Rank and relative score](features.md#rank-and-relative-score). |
 | `<column>_<value>` | A one-hot column for a text score or an enricher column. See [One-hot columns](features.md#one-hot-columns) and [Dataset enrichers](dataset-enrichers.md#use-text-features). |
 | Enricher columns | Columns added by a `dataset_enricher`. See [Dataset enrichers](dataset-enrichers.md). |
 
