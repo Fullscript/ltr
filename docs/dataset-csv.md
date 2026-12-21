@@ -19,7 +19,7 @@ The table shows how the pipeline turns UBI documents into dataset rows. [UBI doc
 | Step | Result |
 |---|---|
 | 1 | The pipeline reads cascade-action events and their query documents. |
-| 2 | A document can become a row when its id is in the query's hit ids and it has a non-empty score object. The pipeline computes configured rank and relative-score features across the scored hits of each request. |
+| 2 | A document can become a row when its id is in the query's hit ids and it has a non-empty score object. |
 | 3 | The pipeline uses the cascade actions to decide which documents were examined. [Labels from behavior](labels-from-behavior.md) explains which rows it keeps and how it labels them. |
 | 4 | The pipeline combines rows for the same document and query group. |
 
@@ -48,7 +48,7 @@ The table describes the other columns in the modelling CSV. [Features](features.
 | Score columns | The scores logged in UBI. See [Search-time features](features.md#search-time-features) and [reserved score names](ubi-documents.md#reserved-score-names). |
 | `<action>_count` | The total for a cascade action. See [Feature-store features](features.md#feature-store-features) for how the pipeline calculates the totals. |
 | Conversion columns | The ratios named in `dataset_builder.conversion_features`. See [Feature-store features](features.md#feature-store-features). |
-| `<feature>_rank`, `<feature>_relative_score` | The configured features that compare a score with other scores in the selected request. See [Rank and relative score](features.md#rank-and-relative-score). |
+| `<feature>_rank`, `<feature>_relative_score` | The configured features that compare a score with other scores in the same search request. See [Rank and relative score](features.md#rank-and-relative-score). |
 | `<column>_<value>` | A one-hot column for a text score or an enricher column. See [One-hot columns](features.md#one-hot-columns) and [Dataset enrichers](dataset-enrichers.md#use-text-features). |
 | Enricher columns | Columns added by a `dataset_enricher`. See [Dataset enrichers](dataset-enrichers.md). |
 
