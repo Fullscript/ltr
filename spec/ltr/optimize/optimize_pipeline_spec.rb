@@ -171,6 +171,39 @@ RSpec.describe Ltr::Optimize::OptimizePipeline do
 
           expect(Ltr::Ssm::Loader).not_to have_received(:call)
         end
+
+        it "omits null base values through feature selection and saves the result" do
+          config.config["model"]["hyperparameters"] = {
+            "early_stopping_rounds" => nil,
+            "max_depth" => nil,
+            "n_estimators" => 2,
+            "objective" => "rank:ndcg",
+            "verbose_eval" => false,
+          }
+          config.config["evaluation"] = { "min_relevance_grade" => 1 }
+          config.config["optimization"].merge!(
+            "iterations" => 1,
+            "n_init" => 1,
+            "hyperparameter_search_space" => { "learning_rate" => { "min" => 0.01, "max" => 0.1 } },
+            "search_time_features" => %w[feature1 feature2],
+            "feature_store_features" => %w[feature3 feature4]
+          )
+          %i[search_time_features= feature_store_features= optimized_features= hyperparameters=].each do |setter|
+            allow(config).to receive(setter).and_call_original
+          end
+          allow(Ltr::Optimize::UpdateConfig).to receive(:call).and_call_original
+          allow(Ltr::Optimize::OptimizeFeatures).to receive(:call).and_call_original
+          allow(Ltr::Optimize::OptimizeHyperparameters).to receive(:call).and_call_original
+
+          result = Ltr::Optimize::OptimizePipeline.call(config)
+
+          expect(result[:ssm_saved]).to be(false)
+          expect(Ltr::Ssm::Loader).not_to have_received(:call)
+          saved = YAML.safe_load_file(config_file.path).dig("model", "hyperparameters")
+          expect(saved).to include("n_estimators" => 2, "objective" => "rank:ndcg", "verbose_eval" => false)
+          expect(saved).not_to have_key("early_stopping_rounds")
+          expect(saved).not_to have_key("max_depth")
+        end
       end
 
       context "when the override file lacks the optimized sections" do
