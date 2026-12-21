@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Adds derived features such as rank and relative score for each query.
+# Adds derived features such as rank and relative score for each request.
 
 class Ltr::Features::FeatureEngineering
   # These constants and the rank math must match deploy/artifacts/code/inference.py.

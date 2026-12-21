@@ -10,7 +10,7 @@
 - Optimization and training warn when an ignored SSM hyperparameter differs from the config value and log how many were applied. When a tuned key is removed from the search space, its config value is used and the next optimize writes that value to SSM. Move any SSM value you want to keep outside the search space into `model.hyperparameters`.
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
 - **Breaking:** SSM values for keys outside `optimization.hyperparameter_search_space` are no longer used, so training can use different values than before.
-- **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier.
+- **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier. With `feature_engineering` set, a logged score named like a generated column, such as `bm25_page_rank`, is replaced by the computed value, or dropped if there is none.
 - **Breaking:** `generated_json` is now a reserved name. Rename any `dataset_builder.additional_qid_fields` entry with that name.
 
 ## [0.2.0] - 2026-12-09
