@@ -26,7 +26,7 @@ Use `ruby` while the whole pull fits in the memory of the pipeline host. Use `sq
 |---|---|---|
 | Memory while downloading | Every fetched event and query record | One OpenSearch page and the set of query ids seen so far |
 | Memory after aggregating | The aggregated rows | The aggregated rows, which load into memory for `DatasetFinalizer` |
-| Disk | No working files | The database holds each downloaded cascade-action event and each document that a query record lists in its hit ids with a non-empty score hash. Working tables refer to these document rows without copying their scores. Large sorts write temporary files to the same folder. |
+| Disk | No working files | The database holds each downloaded cascade-action event and each document that a query record lists in its hit ids with a non-empty score hash. Large sorts write temporary files to the same folder. |
 | Extra gem | None | [`sqlite3`](https://rubygems.org/gems/sqlite3), at `~> 2.0` |
 
 The `sqlite` engine keeps the raw events and the per-search rows out of memory, but not the final dataset. It logs `Sqlite aggregation stage <name>: <seconds>s` after each statement it runs, with the seconds rounded to 2 decimals. The last statement of the template, `aggregate_select`, only reads the rows back and logs no line.
