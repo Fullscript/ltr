@@ -11,7 +11,7 @@
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
 - **Breaking:** SSM values for keys outside `optimization.hyperparameter_search_space` are no longer used, so training can use different values than before.
 - **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier.
-- **Breaking:** SQLite stores logged scores in `scores_json` and generated values in `generated_json`. `generated_json` is now reserved. Rename it if it appears in `dataset_builder.additional_qid_fields`.
+- **Breaking:** `generated_json` is now a reserved name. Rename any `dataset_builder.additional_qid_fields` entry with that name.
 
 ## [0.2.0] - 2026-12-09
 
