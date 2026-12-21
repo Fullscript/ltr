@@ -93,7 +93,7 @@ The table applies both methods to made-up `bm25_name` scores for the query magne
 | Magnesium oxide | 9.3 | 2 | 0.75 |
 | Zinc | 0.0 | -1 | 0.0 |
 
-The gem builds the configured methods for numeric `relevancy` scores and numeric scores whose name starts with `bm25_`, except `bm25_fields_matched`. A boolean score counts as 1 or 0. Training gives a text score no rank or relative score, even when the text looks like a number. Inference accepts numeric text. Each new feature is named `<feature>_<method>`, such as `bm25_name_rank`. You don't need to list these names yourself, because the gem adds them to the feature list, as [Which features the model reads](#which-features-the-model-reads) explains.
+The gem builds both for `relevancy` and for every search-time feature whose name starts with `bm25_`, except `bm25_fields_matched`. Each new feature is named `<feature>_<method>`, such as `bm25_name_rank`. You don't need to list these names yourself, because the gem adds them to the feature list, as [Which features the model reads](#which-features-the-model-reads) explains.
 
 For training, the gem computes the values across the scored hit ids in each logged query record, before the cascade cutoff and negative downsampling. When a document appears in several records of a query group, its base and generated values come from the same record. An examined record wins over an unexamined record, then the latest timestamp wins.
 
