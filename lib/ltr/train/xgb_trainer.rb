@@ -109,7 +109,7 @@ class Ltr::Train::XgbTrainer
       raise ArgumentError, "SSM is enabled but hyperparameters not found in SSM" if hyperparameters.nil?
 
       logger.info("Successfully loaded from SSM: #{features.length} features")
-      [features, Ltr::Ssm::Loader.merge_hyperparameters(config, hyperparameters)]
+      [features, Ltr::Ssm::HyperparameterOverrides.merge(config, hyperparameters)]
     end
 
     def load_from_ssm

@@ -84,7 +84,7 @@ class Ltr::Optimize::OptimizePipeline
       begin
         result = Ltr::Ssm::Loader.call(config, load_hyperparameters: true)
         config.hyperparameters = result[:hyperparameters]&.then do |params|
-          Ltr::Ssm::Loader.merge_hyperparameters(config, params)
+          Ltr::Ssm::HyperparameterOverrides.merge(config, params)
         end
       rescue Aws::SSM::Errors::ParameterNotFound
         logger.info("No SSM hyperparameters found, using config values")
