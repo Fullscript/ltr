@@ -71,7 +71,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
           fetch: ->(_slice_query_ids, _search_after) { [[query], nil] }
         )
         stager.stage_queries(["s1"])
-        staging.db.execute("SELECT doc_id, original_position, scores_json FROM staged_queries ORDER BY rowid")
+        staging.db.execute("SELECT doc_id, original_position, scores_json, generated_json FROM staged_queries ORDER BY rowid")
       end
 
       [
@@ -83,19 +83,24 @@ RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
         context "with #{methods.join(" and ")} enabled" do
           let(:feature_engineering) { methods }
 
-          it "stores request values alongside the unchanged raw scores only where they exist" do
+          it "stores raw score objects and keeps generated values in a separate column" do
             rows = stage_request.map do |row|
-              [row["doc_id"], row["original_position"], JSON.parse(row["scores_json"])]
+              generated_json = row["generated_json"]
+              [row["doc_id"], row["original_position"], JSON.parse(row["scores_json"]), generated_json && JSON.parse(generated_json)]
             end
 
-            expect(rows).to eq([["a", 1, [scores.fetch("a"), a_values]], ["b", 2, [scores.fetch("b"), b_values]], ["c", 4, scores.fetch("c")]])
+            expect(rows).to eq([
+              ["a", 1, scores.fetch("a"), a_values],
+              ["b", 2, scores.fetch("b"), b_values],
+              ["c", 4, scores.fetch("c"), nil],
+            ])
           end
         end
       end
 
-      it "keeps plain raw JSON when no methods are configured" do
-        expect(stage_request.map { |row| row["scores_json"] }).to eq([
-          '{"bm25_name":2}', '{"bm25_name":4,"is_mobile":true}', '{"bm25_name":"8"}'
+      it "keeps plain raw JSON and no generated values when no methods are configured" do
+        expect(stage_request.map { |row| row.values_at("scores_json", "generated_json") }).to eq([
+          ['{"bm25_name":2}', nil], ['{"bm25_name":4,"is_mobile":true}', nil], ['{"bm25_name":"8"}', nil]
         ])
       end
     end

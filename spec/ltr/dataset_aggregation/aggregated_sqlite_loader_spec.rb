@@ -36,8 +36,8 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
 
   let(:aggregate_rows) do
     [
-      [0, "red shoes", "prodA", 1, '{"bm25_name":2.0,"relevancy":6.0}', 2, 2, 0],
-      [1, "boots", "prodD", 2, '{"bm25_name":0.9,"bm25_brand":0.3}', 1, 1, 1],
+      [0, "red shoes", "prodA", 1, '{"bm25_name":2.0,"relevancy":6.0}', 2, 2, 0, nil],
+      [1, "boots", "prodD", 2, '{"bm25_name":0.9,"bm25_brand":0.3}', 1, 1, 1, nil],
     ]
   end
 
@@ -47,11 +47,11 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
     staging.db.execute(<<~SQL)
       CREATE TABLE aggregate (
         qid INTEGER, user_query TEXT, doc_id TEXT, original_position INTEGER,
-        scores_json TEXT, impression_count INTEGER, view_count INTEGER, purchase_count INTEGER
+        scores_json TEXT, impression_count INTEGER, view_count INTEGER, purchase_count INTEGER, generated_json TEXT
       );
     SQL
     aggregate_rows.each do |row|
-      staging.db.execute("INSERT INTO aggregate VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
+      staging.db.execute("INSERT INTO aggregate VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
     end
   end
 
@@ -94,7 +94,7 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
 
   describe "a boolean, nil, hash or array score" do
     let(:aggregate_rows) do
-      [[0, "red shoes", "prodA", 1, '{"bm25_name":false,"bm25_flag":true,"is_mobile":true,"is_pc":false,"relevancy":null,"rank":{"x":1},"tags":[1],"query_type":"brand","bm25_brand":0.5}', 1, 1, 0]]
+      [[0, "red shoes", "prodA", 1, '{"bm25_name":false,"bm25_flag":true,"is_mobile":true,"is_pc":false,"relevancy":null,"rank":{"x":1},"tags":[1],"query_type":"brand","bm25_brand":0.5}', 1, 1, 0, nil]]
     end
 
     it "turns a boolean into 1 or 0 and makes no column for a nil, hash or array" do
@@ -108,19 +108,19 @@ RSpec.describe Ltr::DatasetAggregation::AggregatedSqliteLoader, :sqlite3 do
   end
 
   describe "an unparseable or absent scores payload" do
-    let(:aggregate_rows) { [[0, "red shoes", "prodA", 1, nil, 1, 1, 0]] }
+    let(:aggregate_rows) { [[0, "red shoes", "prodA", 1, nil, 1, 1, 0, nil]] }
 
     it "yields no score columns rather than failing" do
       expect(store.to_a.first[:bm25_fields_matched]).to eq(0)
     end
   end
 
-  context "with rank enabled and a mix of bundled and plain payloads" do
+  context "with rank enabled and generated values on only one row" do
     let(:feature_engineering) { %w[rank] }
     let(:aggregate_rows) do
       [
-        [0, "red shoes", "prodA", 1, '[{"bm25_name":2,"bm25_name_rank":42,"bm25_name_relative_score":0.7,"bm25_ghost_rank":9,"view_count":99},{"bm25_name_rank":2}]', 1, 1, 0],
-        [0, "red shoes", "prodB", 2, '{"bm25_name":"9","bm25_name_rank":42}', 1, 0, 0],
+        [0, "red shoes", "prodA", 1, '{"bm25_name":2,"bm25_name_rank":42,"bm25_name_relative_score":0.7,"bm25_ghost_rank":9,"view_count":99}', 1, 1, 0, '{"bm25_name_rank":2}'],
+        [0, "red shoes", "prodB", 2, '{"bm25_name":"9","bm25_name_rank":42}', 1, 0, 0, nil],
       ]
     end
 

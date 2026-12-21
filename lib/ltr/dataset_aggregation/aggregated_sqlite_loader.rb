@@ -35,7 +35,7 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
 
     def build_row(row)
       user_query = row["user_query"]
-      raw_scores, generated = parse_scores(row["scores_json"])
+      raw_scores = parse_scores(row["scores_json"])
 
       result = {
         :qid => row["qid"],
@@ -49,20 +49,21 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
       columns = Ltr::DatasetAggregation::DerivedFeatures.score_columns(raw_scores) do |name, _|
         context.reserved_feature?(name)
       end
-      @request_feature_engineering&.merge_columns!(columns, generated)
+      @request_feature_engineering&.merge_columns!(columns, parse_generated_scores(row["generated_json"]))
       result.merge(columns)
     end
 
     def parse_scores(scores_json)
-      parsed = JSON.parse(scores_json) unless scores_json.blank?
-      case parsed
-      in [Hash => raw, Hash => generated]
-        [raw, generated.transform_keys(&:to_sym)]
-      in Hash => raw
-        [raw, nil]
-      else
-        [{}, nil]
-      end
+      return {} if scores_json.blank?
+
+      parsed = JSON.parse(scores_json)
+      return {} unless parsed.is_a?(Hash)
+
+      parsed
+    end
+
+    def parse_generated_scores(generated_json)
+      JSON.parse(generated_json, symbolize_names: true) if generated_json
     end
 
     def logger

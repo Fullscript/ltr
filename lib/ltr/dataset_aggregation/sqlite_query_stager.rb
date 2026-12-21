@@ -41,7 +41,7 @@ class Ltr::DatasetAggregation::SqliteQueryStager
     end
 
     def insert_queries_sql
-      columns = %w[query_id user_query timestamp doc_id original_position scores_json] + staging.qid_field_names
+      columns = %w[query_id user_query timestamp doc_id original_position scores_json generated_json] + staging.qid_field_names
       placeholders = Array.new(columns.length, "?").join(", ")
       quoted = columns.map { |column| Ltr::DatasetAggregation::ColumnName.quote_column(column) }
       "INSERT INTO staged_queries (#{quoted.join(", ")}) VALUES (#{placeholders})"
@@ -134,7 +134,8 @@ class Ltr::DatasetAggregation::SqliteQueryStager
           timestamp,
           doc_id.to_s,
           position,
-          JSON.generate(generated ? [raw_scores, generated] : raw_scores),
+          JSON.generate(raw_scores),
+          generated && JSON.generate(generated),
           *qid_field_values,
         ])
       end

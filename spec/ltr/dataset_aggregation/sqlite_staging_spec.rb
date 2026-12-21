@@ -90,7 +90,7 @@ RSpec.describe Ltr::DatasetAggregation::SqliteStaging do
       staging.create_schema!
 
       expect(columns("staged_queries"))
-        .to eq(%w[query_id user_query timestamp doc_id original_position scores_json])
+        .to eq(%w[query_id user_query timestamp doc_id original_position scores_json generated_json])
       expect(columns("staged_events")).to eq(%w[query_id doc_id action_name])
       expect(columns("staged_query_ids")).to eq(%w[query_id has_hit_ids])
     end

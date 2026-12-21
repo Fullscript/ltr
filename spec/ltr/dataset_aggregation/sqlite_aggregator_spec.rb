@@ -90,9 +90,9 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
     it "produces one row per examined (query group, document), in first-appearance order" do
       expect(read_rows).to eq([
         { "qid" => 1, "user_query" => "red shoes", "doc_id" => "prodA", "original_position" => 1,
-          "scores_json" => '{"bm25_name":2.0}', "impression_count" => 2, "view_count" => 2, "purchase_count" => 0 },
+          "scores_json" => '{"bm25_name":2.0}', "generated_json" => nil, "impression_count" => 2, "view_count" => 2, "purchase_count" => 0 },
         { "qid" => 1, "user_query" => "red shoes", "doc_id" => "prodB", "original_position" => 3,
-          "scores_json" => '{"bm25_name":0.4}', "impression_count" => 1, "view_count" => 0, "purchase_count" => 1 },
+          "scores_json" => '{"bm25_name":0.4}', "generated_json" => nil, "impression_count" => 1, "view_count" => 0, "purchase_count" => 1 },
       ])
     end
 
@@ -103,16 +103,20 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
     end
   end
 
-  describe "shadowed scores in a bundle" do
+  describe "shadowed scores" do
     let(:staged_queries) do
       super().tap do |rows|
-        rows[0][-1] = '[{"view_count":99},{"qid":42}]'
-        rows[1][-1] = '"not an object"'
+        rows[0][-1] = '{"view_count":99}'
+        rows[1][-1] = '[{"qid":42}]'
         rows[3][-1] = "{invalid"
       end
     end
 
-    it "finds only reserved names from raw scores, even if that request loses" do
+    before do
+      db.execute("UPDATE staged_queries SET generated_json = ? WHERE query_id = ?", ['{"qid":42}', "s1"])
+    end
+
+    it "finds only reserved names from raw score objects, even if that request loses" do
       read_sql
 
       expect(db.execute("SELECT name FROM agg_shadowed_scores").pluck("name")).to eq(["view_count"])
@@ -274,10 +278,10 @@ RSpec.describe Ltr::DatasetAggregation::SqliteAggregator, :sqlite3 do
 
       latest_columns = db.table_info("agg_latest").pluck("name")
       expect(examined_columns).to include("source_position")
-      expect(examined_columns).not_to include("scores_json")
+      expect(examined_columns).not_to include("scores_json", "generated_json")
       expect(latest_columns).to include("source_position")
-      expect(latest_columns).not_to include("scores_json")
-      expect(db.table_info("staged_queries").pluck("name")).to include("scores_json")
+      expect(latest_columns).not_to include("scores_json", "generated_json")
+      expect(db.table_info("staged_queries").pluck("name")).to include("scores_json", "generated_json")
     end
 
     it "loads the winning scores" do

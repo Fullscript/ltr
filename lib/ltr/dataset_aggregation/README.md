@@ -23,7 +23,7 @@ This directory builds a modelling dataset from User Behavior Insights (UBI) quer
 | `sqlite_staging.rb` | Creates and cleans up the `sqlite` engine's temporary staging database. |
 | `sqlite_ubi_data_loader.rb` | Streams UBI events and queries from OpenSearch straight into the staging database. |
 | `sqlite_event_stager.rb` | Pages cascade-action events into `staged_events` and collects their `query_id`s. |
-| `sqlite_query_stager.rb` | Pages the queries for those ids into `staged_queries`, guarding against repeated `query_id`s. |
+| `sqlite_query_stager.rb` | Pages the queries for those ids into `staged_queries`, guarding against repeated `query_id`s. Stores logged scores in `scores_json` and any generated values in `generated_json`. |
 | `ubi_query_fields.rb` | Reads and validates query scores and extracts additional query group fields for both engines. |
 | `sqlite_aggregator.rb` | Renders and executes `sql/aggregate.sqlite.sql.erb` statement by statement. |
 | `aggregated_sqlite_loader.rb` | Streams the aggregate into an `Ltr::Data::RowStore`. |
