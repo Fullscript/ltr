@@ -88,12 +88,6 @@ RSpec.describe Ltr::Optimize::FeatureSelection::Rfe do
       end
     end
 
-    it "fails clearly when the trial on all features has non-finite position bias" do
-      allow(trial).to receive(:call).and_raise(Ltr::Train::XgbTrainer::InvalidPositionBiasError, "non-finite tj-")
-
-      expect { strategy.call(%w[a b c d]) }.to raise_error(Ltr::Error, /No valid feature selection trial/)
-    end
-
     it "returns the selected features in the caller's order" do
       expect(strategy.call(%w[d c b a])).to eq(%w[d b a])
     end

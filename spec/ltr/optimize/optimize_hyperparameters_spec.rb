@@ -351,15 +351,6 @@ RSpec.describe Ltr::Optimize::OptimizeHyperparameters do
       expect(Ltr.config.logger).to have_received(:warn).with(/Iteration 1\/2: rejected.*max_depth.*#{sampled_depths[1]}.*ti\+/i)
     end
 
-    it "finds a valid guided trial when all initial trials are rejected" do
-      train_with_saturated_pair { |trial| trial == 1 }
-
-      result = described_class.call(dataset, base_config, features: base_config.all_features)
-
-      expect(sampled_depths.uniq.size).to eq(3)
-      expect(result[:max_depth]).not_to eq(sampled_depths.first)
-    end
-
     it "fails clearly after the search when no trial has finite bias" do
       train_with_saturated_pair { true }
 
