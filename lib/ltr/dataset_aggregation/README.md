@@ -25,7 +25,7 @@ This directory builds a modelling dataset from User Behavior Insights (UBI) quer
 | `sqlite_query_stager.rb` | Pages the queries for those ids into `staged_queries`, guarding against repeated `query_id`s. |
 | `ubi_query_fields.rb` | Reads and validates query scores and extracts additional query group fields for both engines. |
 | `sqlite_aggregator.rb` | Renders and executes `sql/aggregate.sqlite.sql.erb` statement by statement. |
-| `aggregated_sqlite_loader.rb` | Streams the aggregate out of the staging database into an `Ltr::Data::RowStore`. |
+| `aggregated_sqlite_loader.rb` | Streams the aggregate into an `Ltr::Data::RowStore`. |
 | `column_name.rb` | Checks config-derived column names (`ConfigValidator#validate_aggregation!` calls it) and quotes columns and path literals. |
 | `dataset_enricher.rb` | Base class for host-app subclasses that left-join features onto the dataset by `dataset_builder.doc_id_field`. Keeps text columns as strings for the pipeline to one-hot encode. |
 | `dataset_saver.rb` | Persists the finished dataset as gzipped CSV, locally or to S3, based on the configured path. |

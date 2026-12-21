@@ -23,7 +23,6 @@ class Ltr::DatasetAggregation::AggregatedSqliteLoader
     ensure
       statement.close
     end
-
     logger.info("Loaded #{store.length} aggregated rows with #{store.keys.length} columns")
     store
   end
