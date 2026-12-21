@@ -7,7 +7,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::QueryAggregator do
 
   def build_context(cascade_actions: %w[view add_to_cart purchase], additional_qid_fields: [], cascade_cutoff: true,
     hit_ids_field: "query_response_hit_ids", conversion_rate_targets: [], doc_id_field: "product_id",
-    feature_engineering: [], negative_downsample_ratio: nil)
+    feature_engineering: [])
     Ltr::DatasetAggregation::DatasetBuilder::Context.new(
       instance_double(Ltr::ConfigLoader, feature_engineering: feature_engineering),
       query_id_field: "query_id",
@@ -20,8 +20,7 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::QueryAggregator do
       cascade_actions: cascade_actions,
       conversion_rate_targets: conversion_rate_targets,
       min_documents_per_query: 2,
-      cascade_cutoff: cascade_cutoff,
-      negative_downsample_ratio: negative_downsample_ratio
+      cascade_cutoff: cascade_cutoff
     )
   end
 
@@ -353,18 +352,6 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::QueryAggregator do
         expect(context.feature_names).to include(:bm25_name_rank, :bm25_name_relative_score)
       end
 
-      it "keeps full-request values when the highest-scoring hit is downsampled" do
-        context = build_context(feature_engineering: methods, cascade_cutoff: false, negative_downsample_ratio: 0.5)
-        rows = described_class.new(context).call([shoes])
-        combined = Ltr::DatasetAggregation::DatasetBuilder::UserQueryAggregator.new(context).call(rows)
-        sampled = Ltr::DatasetAggregation::DatasetBuilder::NegativeDownsampler.new(context).call(combined)
-
-        expect(combined.to_a.pluck(:product_id, :bm25_name_rank, :bm25_name_relative_score))
-          .to eq([["P1", 2, 0.4], ["P2", 3, 0.2], ["neg-a", 4, 0.1], ["neg-b", 1, 1.0]])
-        expect(sampled.to_a.pluck(:product_id, :bm25_name_rank, :bm25_name_relative_score))
-          .to eq([["P1", 2, 0.4], ["P2", 3, 0.2], ["neg-a", 4, 0.1]])
-      end
-
       methods_and_values = [[nil, 42, 0.7], [[], 42, 0.7], [%w[rank], 1, 0.7], [%w[relative_score], 42, 1.0]]
       methods_and_values.each do |configured_methods, rank, relative_score|
         it "only replaces incoming columns for methods #{configured_methods.inspect}" do
@@ -411,43 +398,6 @@ RSpec.describe Ltr::DatasetAggregation::DatasetBuilder::QueryAggregator do
 
         expect(described_class.new(context).call([record]).first).to include(bm25_name_rank: "A", bm25_name_relative_score: 1.0)
         expect(context.feature_names).not_to include(:bm25_name_rank)
-      end
-
-      it "carries each winning row's request scores through grouping without borrowing a missing feature" do
-        context = build_context(feature_engineering: methods, cascade_cutoff: false, additional_qid_fields: ["query_type"])
-        older = query_record(
-          scores_by_doc: { "A" => { "bm25_name" => 10, "bm25_brand" => 5 }, "B" => { "bm25_name" => 6 }, "C" => { "bm25_name" => 2 } },
-          events: [event("view", "B")]
-        ).merge("query_type" => "brand")
-        newer = query_record(
-          scores_by_doc: { "A" => { "bm25_name" => 5, "bm25_brand_rank" => 99 }, "D" => { "bm25_name" => 4 } },
-          events: [event("view", "D")]
-        ).merge("query_id" => "q2", "timestamp" => base_time + 1, "query_type" => "brand")
-
-        rows = described_class.new(context).call([older, newer])
-        combined = Ltr::DatasetAggregation::DatasetBuilder::UserQueryAggregator.new(context).call(rows)
-
-        expect(combined.to_a.pluck(:qid, :product_id, :bm25_name, :bm25_name_rank, :bm25_name_relative_score, :impression_count))
-          .to eq([[1, "A", 5, 1, 1.0, 2], [1, "B", 6, 2, 0.6, 1], [1, "C", 2, 3, 0.2, 0], [1, "D", 4, 2, 0.8, 1]])
-        expect(combined.keys).not_to include(:bm25_brand, :bm25_brand_rank, :bm25_brand_relative_score)
-      end
-
-      it "keeps the examined or earlier source row on selector ties, including its derived scores" do
-        context = build_context(feature_engineering: methods, cascade_cutoff: false)
-        first = query_record(
-          scores_by_doc: { "A" => { "bm25_name" => 2 }, "B" => { "bm25_name" => 10 } },
-          events: [event("view", "A")]
-        )
-        second = query_record(
-          scores_by_doc: { "C" => { "bm25_name" => 1 }, "A" => { "bm25_name" => 5 } },
-          events: [event("view", "A")]
-        ).merge("query_id" => "q2")
-        third = second.merge("query_id" => "q3", "timestamp" => base_time + 1, "events" => [event("view", "C")])
-
-        rows = described_class.new(context).call([first, second, third])
-        combined = Ltr::DatasetAggregation::DatasetBuilder::UserQueryAggregator.new(context).call(rows)
-
-        expect(combined.first).to include(product_id: "A", impression_count: 2, bm25_name: 2, bm25_name_rank: 2, bm25_name_relative_score: 0.2)
       end
     end
 

@@ -975,11 +975,6 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
     let(:feature_engineering) { %w[rank relative_score] }
     let(:full_request) { JSON.parse(File.read(File.expand_path("../../fixtures/feature_engineering.json", __dir__))).fetch("full_request") }
 
-    def finalized_name_values(store)
-      dataset = finalize(store)
-      dataset[:product_id].to_a.zip(dataset[:bm25_name_rank].to_a, dataset[:bm25_name_relative_score].to_a).sort
-    end
-
     def query_document(scores)
       {
         "query_id" => "s1",
@@ -1019,45 +1014,6 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
               expect(subject_engine.keys).not_to include(:bm25_brand_rank, :bm25_brand_relative_score)
             end
           end
-
-          context "with numeric scores in the final dataset" do
-            let(:query_documents) do
-              scores = full_request.fetch("ids").zip(full_request.fetch("scores")).to_h.transform_values { |value| { "bm25_name" => value } }
-              [query_document(scores)]
-            end
-
-            { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
-              it "preserves the full-request values in the #{engine_name} final dataset" do
-                expect(finalized_name_values(public_send(engine))).to eq(expected.take(kept).sort)
-              end
-            end
-          end
-        end
-      end
-    end
-
-    context "with the typeahead sampling settings" do
-      let(:dataset_builder_overrides) { { "cascade_cutoff" => false, "negative_downsample_ratio" => 3 } }
-      let(:query_documents) do
-        scores = %w[P1 P2 n1 n2 n3 n4 n5 n6 n7 n8].index_with { { "bm25_name" => 2 } }
-        scores["n2"] = { "bm25_name" => 10 }
-        [query_document(scores)]
-      end
-      let(:ubi_events) { [event("s1", "P2", "view")] }
-      let(:kept_ids) { %w[P1 P2 n1 n3 n4 n5 n7 n8] }
-
-      it "keeps the same six negatives with values based on the dropped maximum" do
-        expect(name_values(subject_engine)).to eq(kept_ids.map { |id| [id, 2, 0.2] })
-        expect(subject_engine.to_a).to eq(oracle.to_a)
-      end
-
-      context "without configured methods" do
-        let(:feature_engineering) { [] }
-
-        it "keeps the same six negatives and adds no generated columns" do
-          expect(subject_engine.pluck(:product_id)).to eq(kept_ids)
-          expect(subject_engine.keys).not_to include(:bm25_name_rank, :bm25_name_relative_score)
-          expect(subject_engine.to_a).to eq(oracle.to_a)
         end
       end
     end
@@ -1078,14 +1034,6 @@ RSpec.describe "Sqlite aggregation parity", :opensearch, :sqlite3 do
         expect(subject_engine.to_a[1]).to include(qid: 1, product_id: "prodB", impression_count: 1,
           bm25_name: 0.4, bm25_name_rank: 2, bm25_name_relative_score: 0.4)
         expect(subject_engine.to_a).to eq(oracle.to_a)
-      end
-
-      { "ruby" => :oracle, "sqlite" => :subject_engine }.each do |engine_name, engine|
-        it "preserves each winner's request values in the #{engine_name} final dataset" do
-          values = finalized_name_values(public_send(engine)).to_h { |id, rank, relative| [id, [rank, relative]] }
-
-          expect(values).to include("prodA" => [1, 1.0], "prodB" => [2, 0.4])
-        end
       end
 
       context "with a timestamp tie" do

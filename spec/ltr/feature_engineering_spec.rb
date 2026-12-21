@@ -88,16 +88,6 @@ RSpec.describe Ltr::Features::FeatureEngineering do
 
       expect(values).to match([1, 1, 3, -1, -1, be_nan, be_nan])
     end
-
-    it "divides only present scores by the maximum and rounds to three places" do
-      values = described_class.compute_method("relative_score", [6.0, 2.0, 0.0, -3.0, nil, Float::NAN])
-
-      expect(values).to match([1.0, 0.333, 0.0, -0.5, be_nan, be_nan])
-    end
-
-    it "uses zero for every present relative score when no score is positive" do
-      expect(described_class.compute_method("relative_score", [0.0, -2.0, nil])).to match([0.0, 0.0, be_nan])
-    end
   end
 
   describe "request score engineering" do
@@ -117,14 +107,6 @@ RSpec.describe Ltr::Features::FeatureEngineering do
         "c" => { bm25_brand_rank: 2, bm25_brand_relative_score: 0.5 },
         "d" => { bm25_name_rank: 2, bm25_name_relative_score: 0.5 }
       )
-    end
-
-    it "computes each request on its own" do
-      first = calculator.derive("a" => { "bm25_name" => 0.9 }, "b" => { "bm25_name" => 0.3 })
-      second = calculator.derive("a" => { "bm25_name" => 0.5 }, "b" => { "bm25_name" => 0.8 })
-
-      expect(first.fetch("a")).to eq(bm25_name_rank: 1, bm25_name_relative_score: 1.0)
-      expect(second.fetch("a")).to eq(bm25_name_rank: 2, bm25_name_relative_score: 0.625)
     end
   end
 

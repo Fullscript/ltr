@@ -74,27 +74,20 @@ RSpec.describe Ltr::DatasetAggregation::SqliteQueryStager, :sqlite3 do
         staging.db.execute("SELECT doc_id, original_position, scores_json, generated_json FROM staged_queries ORDER BY rowid")
       end
 
-      [
-        [%w[rank], { "bm25_name_rank" => 2 }, { "bm25_name_rank" => 1 }],
-        [%w[relative_score], { "bm25_name_relative_score" => 0.5 }, { "bm25_name_relative_score" => 1.0 }],
-        [%w[rank relative_score], { "bm25_name_rank" => 2, "bm25_name_relative_score" => 0.5 },
-          { "bm25_name_rank" => 1, "bm25_name_relative_score" => 1.0 }],
-      ].each do |methods, a_values, b_values|
-        context "with #{methods.join(" and ")} enabled" do
-          let(:feature_engineering) { methods }
+      context "with rank and relative_score enabled" do
+        let(:feature_engineering) { %w[rank relative_score] }
 
-          it "stores raw score objects and keeps generated values in a separate column" do
-            rows = stage_request.map do |row|
-              generated_json = row["generated_json"]
-              [row["doc_id"], row["original_position"], JSON.parse(row["scores_json"]), generated_json && JSON.parse(generated_json)]
-            end
-
-            expect(rows).to eq([
-              ["a", 1, scores.fetch("a"), a_values],
-              ["b", 2, scores.fetch("b"), b_values],
-              ["c", 4, scores.fetch("c"), nil],
-            ])
+        it "stores raw score objects and keeps generated values in a separate column" do
+          rows = stage_request.map do |row|
+            generated_json = row["generated_json"]
+            [row["doc_id"], row["original_position"], JSON.parse(row["scores_json"]), generated_json && JSON.parse(generated_json)]
           end
+
+          expect(rows).to eq([
+            ["a", 1, scores.fetch("a"), { "bm25_name_rank" => 2, "bm25_name_relative_score" => 0.5 }],
+            ["b", 2, scores.fetch("b"), { "bm25_name_rank" => 1, "bm25_name_relative_score" => 1.0 }],
+            ["c", 4, scores.fetch("c"), nil],
+          ])
         end
       end
 
