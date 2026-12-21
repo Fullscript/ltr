@@ -51,7 +51,7 @@ flowchart LR
     class S external
 ```
 
-For training, the host logs the scores on the UBI query record, under `query_attributes.scores`, keyed by doc id. The dataset pipeline copies each score into a CSV column of the same name, except a score whose name the gem reserves (see [Reserved score names](ubi-documents.md#reserved-score-names)). With `feature_engineering` set, a logged score named like a generated column, such as `bm25_page_rank` (a `bm25_*` or `relevancy` name ending in a configured `_rank` or `_relative_score`), is replaced by the computed value, or dropped if there is none. When the same query and document appear in several sessions, the row keeps the scores from the newest session that examined the document.
+For training, the host logs the scores on the UBI query record, under `query_attributes.scores`, keyed by doc id. The dataset pipeline copies each score into a CSV column of the same name, except a score whose name the gem reserves (see [Reserved score names](ubi-documents.md#reserved-score-names)). When the same query and document appear in several sessions, the row keeps the scores from the newest session that examined the document.
 
 At a live search, the host app sends the model the same scores that OpenSearch produced. It puts them in the request fields of each candidate. Two rules keep the scores the same as in training:
 
