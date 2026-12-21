@@ -12,7 +12,6 @@ RSpec.describe Ltr::Optimize::FeatureSelection::Rfe do
   let(:default_score) { 0.5 }
   let(:raw_scores) { {} }
   let(:rejected_sets) { [] }
-  let(:rejected_sets) { [] }
 
   let(:importances) do
     {
