@@ -36,8 +36,6 @@ Feature selection starts with `model.hyperparameters` and omits unset (`null`) v
 
 [Feature selection](feature-selection.md) explains how to list candidates and choose a strategy. The candidate lists are separate from `search_time_features` and `feature_store.features`, which receive the chosen features.
 
-A feature set whose booster has non-finite position bias is skipped with a warning. A strategy that can only continue from that set stops and keeps the best valid set. The run fails if the booster on all candidate features is invalid.
-
 ## The search space
 
 Set `optimization.hyperparameter_search_space` to a non-empty mapping of hyperparameter names to numeric `min` and `max` bounds. The key is required and each `min` must be at most `max`. The table shows how the gem interprets the bounds.
@@ -67,8 +65,6 @@ The table shows when guided trials stop before the configured limit.
 |---|---|
 | The predicted improvement is small for consecutive guided trials | `optimization.bayesian_optimizer.early_stopping_patience` defaults to `10` trials and must be an integer of at least `1`. `optimization.bayesian_optimizer.early_stopping_threshold` defaults to `0.0001` and must be at least `0`. The improvement is small when it is below the threshold times the range of scores seen so far. |
 | Every sampled combination has already been tried | The search stops without another trial. |
-
-A trial can be rejected when its booster has non-finite position bias. The search logs a warning and records the trial with no score. A rejected trial does not count toward the early stopping patience. The search fails if no trial has a score.
 
 [Config](config.md#optimizationbayesian_optimizer) lists the other settings for the search and their defaults.
 
