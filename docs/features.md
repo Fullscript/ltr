@@ -95,7 +95,7 @@ The table applies both methods to made-up `bm25_name` scores for the query magne
 
 The gem builds both for `relevancy` and for every search-time feature whose name starts with `bm25_`, except `bm25_fields_matched`. Each new feature is named `<feature>_<method>`, such as `bm25_name_rank`. You don't need to list these names yourself, because the gem adds them to the feature list, as [Which features the model reads](#which-features-the-model-reads) explains.
 
-For training, the gem computes the values across the scored hit ids in each logged query record, before the cascade cutoff and negative downsampling. When a document appears in several records of a query group, its base and generated values come from the same record. An examined record wins over an unexamined record, then the latest timestamp wins.
+For training, the gem computes the values across the scored hit ids in each logged query record, before the cascade cutoff and negative downsampling. A document can appear in several query records of one query group. The gem then takes the document's logged scores, such as `bm25_name`, and the ranks and relative scores computed from them, such as `bm25_name_rank`, from the same record. It picks an examined record over an unexamined one, then the record with the latest timestamp.
 
 The SageMaker endpoint and the local reranker compute each `_rank` and `_relative_score` feature in the feature list across the candidates in one inference request. Both values depend on the other candidates in that request. The host sends the base scores, and inference computes the derived values from them.
 
