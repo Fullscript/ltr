@@ -91,7 +91,6 @@ class Ltr::Features::FeatureEngineering
       end
     end
 
-    # Internal. Scores must be floats or nil. Both nil and NaN denote a missing score.
     def compute_method(method, scores)
       case method
       when "rank"
