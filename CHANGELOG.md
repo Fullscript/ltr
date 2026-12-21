@@ -2,14 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 - CI now builds the API docs with `bundle exec rake yard` on the full bundle.
-- **Breaking:** Optimization and training merge SSM hyperparameters over `model.hyperparameters`. Config-only keys remain, and SSM values win for matching keys.
+- **Breaking:** Optimization and training start from `model.hyperparameters` and use a saved SSM hyperparameter only when its key is in `optimization.hyperparameter_search_space`. Training with SSM enabled used to take every hyperparameter from SSM, so it can now use different values.
 - SQLite aggregation uses less peak disk space by storing document scores once and dropping the query matching index after computing the cascade cutoff. Dataset rows are unchanged.
-- **Breaking:** Optimization and training use saved SSM hyperparameters only for keys in `optimization.hyperparameter_search_space`. Other keys come from `model.hyperparameters`.
 - `ltr:optimize` omits unset (`null`) base hyperparameters when it saves the optimized values.
 - Optimization and training warn when an ignored SSM hyperparameter differs from the config value and log how many were applied. When a tuned key is removed from the search space, its config value is used and the next optimize writes that value to SSM. Move any SSM value you want to keep outside the search space into `model.hyperparameters`.
 - Feature selection and `ltr:train` also omit unset (`null`) base hyperparameters before training.
-- **Breaking:** SSM values for keys outside `optimization.hyperparameter_search_space` are no longer used, so training can use different values than before.
 - `ltr:optimize` logs and skips feature selection and hyperparameter trials with non-finite XGBoost position bias. It fails if no valid trial remains, or if the model on all features is invalid. `ltr:train` rejects a final booster with non-finite position bias before deployment.
 - **Breaking:** Generated rank and relative-score training values are computed per logged request before cutoff and downsampling. Rebuild the modelling dataset with `ltr:aggregate` to use these values. Custom label transformers can see generated columns earlier. With `feature_engineering` set, a logged score named like a generated column, such as `bm25_page_rank`, is replaced by the computed value, or dropped if there is none.
 - **Breaking:** `generated_json` is now a reserved name. Rename any `dataset_builder.additional_qid_fields` entry with that name.
